@@ -1,0 +1,6 @@
+third_party/
+bin/
+out/
+.venv/
+__pycache__/
+*.pyc

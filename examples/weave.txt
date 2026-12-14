@@ -1,0 +1,14 @@
+/* Neighbour-difference splits make a self-similar woven texture. */
+Bitdepth 8
+Width 512
+Height 512
+
+if y > 0
+  if W-NW > 0
+    if c > 0
+      - NE 3
+      - Select -5
+    if N-NE > -3
+      - AvgW+NW 2
+      - N -7
+  - Set 128

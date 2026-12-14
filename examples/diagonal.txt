@@ -1,0 +1,10 @@
+/* Diagonal colour ramp: each channel counts up from the left/top neighbour at a different rate. */
+Bitdepth 8
+Width 512
+Height 512
+
+if c > 1
+  - W 1
+  if c > 0
+    - N 2
+    - AvgW+N 1

@@ -1,0 +1,15 @@
+/* Four quadrants, each with a different predictor, so texture comes from the edges inward. */
+Bitdepth 8
+Width 512
+Height 512
+RCT 1
+
+if x > 255
+  if y > 255
+    - Gradient 3
+    - NE -2
+  if y > 255
+    - AvgN+NE 1
+    if c > 0
+      - Set 40
+      - W 1
