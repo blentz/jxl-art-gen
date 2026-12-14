@@ -8,6 +8,9 @@
   jxlart random --family compose --png            # region formula + a formula/palette per region
   jxlart explain out/random/seed-7.txt            # figure: image, region map, formulas per region
   jxlart poster out/search -o out/poster.png      # captioned grid of a whole run
+  jxlart wallpaper                                # new GNOME background sized to the screen
+  jxlart wallpaper --install-timer                # ...and refresh it hourly / on resolution change
+  jxlart wallpaper --restore                      # put the previous background back
   jxlart gallery out/random                       # write index.html of the PNGs
 """
 
@@ -144,6 +147,39 @@ def cmd_poster(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_wallpaper(a: argparse.Namespace) -> int:
+    from . import wallpaper as wp
+    log = lambda m: print(m, file=sys.stderr)  # noqa: E731
+    if a.restore:
+        return 0 if wp.restore(log) else 1
+    if a.uninstall_timer:
+        wp.uninstall_timer(log)
+        return 0
+    extra = []
+    for flag, val in (("--pixel", a.pixel), ("--count", a.count), ("--family", a.family),
+                      ("--format", a.format), ("--keep", a.keep)):
+        if val not in (None, "all"):
+            extra += [flag, str(val)]
+    if a.span:
+        extra.append("--span")
+    extra += ["--workers", str(a.timer_workers)]
+    size = None
+    if a.size:
+        w, h = a.size.lower().split("x")
+        size = (int(w), int(h))
+    max_age = wp.parse_duration(a.max_age) if a.max_age else None
+    pixel = None if a.pixel in (None, "auto") else int(a.pixel)
+    out = wp.run(size, pixel, a.span, a.count, a.seed, _fams(a), a.format, not a.no_set,
+                 max_age, a.keep, Path(a.out) if a.out else None, log, a.workers)
+    if out:
+        print(out)
+    if a.install_timer:
+        # after generating, so the timer's first (immediate) run finds the
+        # wallpaper current and does nothing
+        wp.install_timer(Path(__file__).resolve().parents[2], a.every, a.check, extra, log=log)
+    return 0
+
+
 def cmd_gallery(a: argparse.Namespace) -> int:
     print(_write_gallery(Path(a.dir)))
     return 0
@@ -233,6 +269,30 @@ def main(argv: list[str] | None = None) -> int:
     pz.add_argument("--limit", type=int, default=36)
     pz.add_argument("--title", default="")
     pz.set_defaults(fn=cmd_poster)
+
+    w = sub.add_parser("wallpaper", help="generate a wallpaper for the current screen and set it in GNOME")
+    w.add_argument("--size", help="WxH instead of asking Mutter for the monitor size")
+    w.add_argument("--pixel", default="auto", help="art pixel size (auto: screen width / ~1280)")
+    w.add_argument("--span", action="store_true", help="one image across all monitors")
+    w.add_argument("--count", type=int, default=96, help="candidates to score")
+    w.add_argument("--seed", type=int)
+    w.add_argument("--family", default="all")
+    w.add_argument("--format", choices=("png", "jxl"), default="png",
+                   help="png: crisp nearest-upscaled PNG; jxl: the JXL itself (Upsample, softer)")
+    w.add_argument("--no-set", action="store_true", help="generate only, don't change GNOME settings")
+    w.add_argument("--max-age", help="skip unless the current one is older than this (e.g. 1h) "
+                                     "or the screen size changed")
+    w.add_argument("--keep", type=int, default=24, help="old wallpapers to keep")
+    w.add_argument("-o", "--out", help="output directory (default ~/.local/share/backgrounds/jxlart)")
+    w.add_argument("--restore", action="store_true", help="put back the wallpaper from before jxlart")
+    w.add_argument("--install-timer", action="store_true",
+                   help="install a systemd user timer that refreshes it (see --every/--check)")
+    w.add_argument("--every", default="1h", help="timer: new wallpaper this often")
+    w.add_argument("--check", default="10min", help="timer: check for staleness/resolution change this often")
+    w.add_argument("--uninstall-timer", action="store_true")
+    w.add_argument("--workers", type=int, help="parallel scorers (default: all cores)")
+    w.add_argument("--timer-workers", type=int, default=8, help="timer: parallel scorers")
+    w.set_defaults(fn=cmd_wallpaper)
 
     v = sub.add_parser("gallery", help="write index.html for a directory of PNGs")
     v.add_argument("dir")

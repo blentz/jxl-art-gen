@@ -40,6 +40,40 @@ a minute, and 10 generations of 192 children about 30s. Their output is
 `rank-NNN.{txt,jxl,png}` plus `scores.json`. Hover a gallery image to see its
 metrics.
 
+## GNOME wallpaper
+
+```sh
+uv run jxlart wallpaper                  # generate for the current screen and set it
+uv run jxlart wallpaper --install-timer  # also refresh hourly, and within 10 min of a resolution change
+uv run jxlart wallpaper --restore        # put back the wallpaper you had before jxlart
+uv run jxlart wallpaper --uninstall-timer
+```
+
+- **Size.** The screen size comes from Mutter (`org.gnome.Mutter.DisplayConfig`
+  `GetCurrentState`, via `busctl --json`): the largest active monitor's
+  current mode in physical pixels, with rotation accounted for. `--span`
+  covers the whole layout instead (`picture-options` `spanned`), and
+  `--size WxH` overrides detection.
+- **Art resolution.** Candidates are generated and scored at screen ÷
+  `--pixel`. The default is `auto`, aiming for about 1280 wide (2560x1600 → 2,
+  3840x2160 → 3), the scale the generators and scorer are tuned at. The PNG
+  is upscaled with nearest neighbour to exactly the screen size, so the
+  pixel art stays crisp. `--format jxl` sets the JXL itself (`Upsample`, plus
+  `Upsample_EC` for compositions); it is a ~1 KB wallpaper read by GNOME's
+  glycin JXL loader, but softer.
+- **Choice.** `--count` candidates (default 96, all families) are scored in
+  parallel, and one of the top 5 is picked, weighted by score.
+- **Files.** Images go to `~/.local/share/backgrounds/jxlart/` as `.txt`
+  (tree), `.jxl` and `.png`, keeping the newest `--keep` (24). State is kept in
+  `~/.local/state/jxlart/wallpaper.json`, including the pre-jxlart settings
+  for `--restore`. A lock file serializes runs.
+- **Timer.** `--install-timer` writes `~/.config/systemd/user/jxlart-wallpaper.{service,timer}`.
+  It checks every `--check` (10min) and regenerates when the wallpaper is
+  older than `--every` (1h) or the screen size changed. A check that finds
+  nothing to do takes about 0.2s. Generation runs at `Nice=15` with
+  `--timer-workers` (8) scorers, about 15-25s. Logs:
+  `journalctl --user -u jxlart-wallpaper`.
+
 ## How generation works
 
 Every image comes from one of six **families**. Pick some with
@@ -203,6 +237,8 @@ The authoritative reference is `third_party/libjxl/tools/jxl_from_tree.cc`.
 - `src/jxlart/compose.py`: compositions (hidden-channel region formula plus a formula per region)
 - `src/jxlart/shapes.py`: region maps (matplotlib and numpy) and the k-d label-map compressor
 - `src/jxlart/explain.py`: matplotlib explain figures and posters
+- `src/jxlart/display.py`: monitor layout from Mutter's DisplayConfig
+- `src/jxlart/wallpaper.py`: wallpaper generation, gsettings, state, and the systemd timer
 - `src/jxlart/generate.py`: the original uniform random generator
 - `src/jxlart/score.py`: decoding and the interestingness metrics
 - `src/jxlart/search.py`: parallel evaluation, diverse selection, mutation, crossover and evolution
@@ -210,3 +246,15 @@ The authoritative reference is `third_party/libjxl/tools/jxl_from_tree.cc`.
 - `src/jxlart/render.py`: wrappers for `jxl_from_tree` and `djxl`
 - `src/jxlart/cli.py`: the `jxlart` CLI
 - `examples/`: hand-written trees
+
+## License
+
+Copyright (C) 2026 the jxl-art-gen authors.
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published by the
+Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. See [LICENSE](LICENSE).
+
+libjxl, which `scripts/build-jxl-tools.sh` downloads and builds, is
+BSD-3-Clause and is not part of this repository.

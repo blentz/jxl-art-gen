@@ -3,8 +3,10 @@ name = "jxlart"
 version = "0.1.0"
 description = "Procedurally generate tiny JPEG XL art files (MA trees via libjxl's jxl_from_tree)"
 readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["numpy>=2", "matplotlib>=3.8"]
+dependencies = ["numpy>=2", "matplotlib>=3.8", "pillow>=10"]
 
 [project.scripts]
 jxlart = "jxlart.cli:main"
