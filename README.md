@@ -40,7 +40,7 @@ a minute, and 10 generations of 192 children about 30s. Their output is
 `rank-NNN.{txt,jxl,png}` plus `scores.json`. Hover a gallery image to see its
 metrics.
 
-## GNOME wallpaper
+## Wallpaper (GNOME and niri)
 
 ```sh
 uv run jxlart wallpaper                  # generate for the current screen and set it
@@ -50,7 +50,8 @@ uv run jxlart wallpaper --uninstall-timer
 ```
 
 - **Size.** The screen size comes from Mutter (`org.gnome.Mutter.DisplayConfig`
-  `GetCurrentState`, via `busctl --json`): the largest active monitor's
+  `GetCurrentState`, via `busctl --json`), or in a niri session
+  (`XDG_CURRENT_DESKTOP=niri`) from `niri msg --json outputs`: the largest active monitor's
   current mode in physical pixels, with rotation accounted for. `--span`
   covers the whole layout instead (`picture-options` `spanned`), and
   `--size WxH` overrides detection.
@@ -73,6 +74,14 @@ uv run jxlart wallpaper --uninstall-timer
   sized to the screen at that moment. Generation runs at `Nice=15` with
   `--timer-workers` (8) scorers, about 15-25s. Logs:
   `journalctl --user -u jxlart-wallpaper`.
+- **niri.** niri draws no background, so `--install-timer` also writes
+  `jxlart-swaybg.service`, which runs `swaybg -m fill` on
+  `~/.local/share/backgrounds/jxlart/current` and is added to `niri.service`'s
+  wants, so it runs only in niri sessions. Every run that sets the
+  background points `current` at the new file (in GNOME too, so niri starts
+  with the newest one) and, in a niri session, restarts swaybg to show it.
+  swaybg reads JPEG XL through gdk-pixbuf's JXL loader. `--span` is not
+  supported there; swaybg fills each output.
 
 ## How generation works
 
@@ -237,8 +246,8 @@ The authoritative reference is `third_party/libjxl/tools/jxl_from_tree.cc`.
 - `src/jxlart/compose.py`: compositions (hidden-channel region formula plus a formula per region)
 - `src/jxlart/shapes.py`: region maps (matplotlib and numpy) and the k-d label-map compressor
 - `src/jxlart/explain.py`: matplotlib explain figures and posters
-- `src/jxlart/display.py`: monitor layout from Mutter's DisplayConfig
-- `src/jxlart/wallpaper.py`: wallpaper generation, gsettings, state, and the systemd timer
+- `src/jxlart/display.py`: monitor layout from Mutter's DisplayConfig or niri's IPC
+- `src/jxlart/wallpaper.py`: wallpaper generation, gsettings and swaybg, state, and the systemd units
 - `src/jxlart/generate.py`: the original uniform random generator
 - `src/jxlart/score.py`: decoding and the interestingness metrics
 - `src/jxlart/search.py`: parallel evaluation, diverse selection, mutation, crossover and evolution

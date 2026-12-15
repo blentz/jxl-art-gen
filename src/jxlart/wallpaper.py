@@ -1,8 +1,9 @@
-"""Generate a wallpaper that fits the current screen and set it as the GNOME
-background.
+"""Generate a wallpaper that fits the current screen and set it as the
+background, in GNOME and in niri.
 
-1. Ask Mutter for the active monitors and size the wallpaper to the
-   largest one (physical pixels), or to the whole layout with ``span``.
+1. Ask the compositor (Mutter, or niri in a niri session) for the active
+   monitors and size the wallpaper to the largest one (physical pixels), or
+   to the whole layout with ``span``.
 2. Generate at the *art resolution* (screen / pixel): the generators and
    scorer are tuned at ~1280 wide. On a 2560x1600 laptop panel, 1-pixel
    formula features would otherwise read as grain.
@@ -14,6 +15,11 @@ background.
 5. Once every file is completely written (the wallpaper is renamed into place),
    set gsettings picture-uri, picture-uri-dark, picture-options. The first
    run saves the previous values so ``restore`` can put them back.
+6. Point the ``current`` symlink in the output directory at it. niri has no
+   background of its own: swaybg (``jxlart-swaybg.service``, started with
+   ``niri.service``) shows ``current``, and in a niri session it is
+   restarted to pick up the new file. Runs in GNOME update the link too, so
+   niri starts with the newest wallpaper.
 
 State lives in $XDG_STATE_HOME/jxlart/wallpaper.json, images in
 $XDG_DATA_HOME/backgrounds/jxlart/ (old ones are pruned).
@@ -31,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .display import auto_pixel, monitors, target_size
+from .display import auto_pixel, monitors, session, target_size
 from .motifs import GrammarParams
 from .render import find_tool, tree_to_jxl
 from .score import decode
@@ -39,6 +45,7 @@ from .tree import Image
 
 SCHEMA = "org.gnome.desktop.background"
 KEYS = ("picture-uri", "picture-uri-dark", "picture-options")
+SWAYBG_UNIT = "jxlart-swaybg.service"
 
 
 def _xdg(var: str, default: str) -> Path:
@@ -86,6 +93,29 @@ def set_background(path: Path, options: str = "zoom") -> None:
     gsettings_set("picture-uri", uri)
     gsettings_set("picture-uri-dark", uri)
     gsettings_set("picture-options", options)
+
+
+# ---- niri (swaybg) ----------------------------------------------------------
+
+def link_current(path: Path, outdir: Path) -> Path:
+    """Atomically point <outdir>/current at ``path`` (relative when it lives
+    in ``outdir``), so swaybg never sees a missing or half-made link."""
+    link = outdir / "current"
+    target = path.name if path.parent.resolve() == outdir.resolve() else str(path.resolve())
+    tmp = outdir / ".current.tmp"
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    tmp.replace(link)
+    return link
+
+
+def restart_swaybg(log=print) -> None:
+    """Make swaybg reload ``current``. It has no reload signal, so restart
+    it; starting it is also what we want if it isn't running yet."""
+    r = subprocess.run(["systemctl", "--user", "restart", SWAYBG_UNIT],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        log(f"could not restart {SWAYBG_UNIT}: {r.stderr.strip()}")
 
 
 # ---- generation -------------------------------------------------------------
@@ -216,6 +246,11 @@ def _run_locked(size, pixel, span, count, seed, families, fmt, apply, keep, outd
         if "previous" not in state:          # remember what to restore, once
             state["previous"] = {k: gsettings_get(k) for k in KEYS}
         set_background(paths["screen"], "spanned" if span else "zoom")
+        link_current(paths["screen"], outdir)
+        if session() == "niri":
+            if span:
+                log("niri: swaybg fills each output; --span is not supported there")
+            restart_swaybg(log)
     state["current"] = {"file": str(paths["screen"]), "txt": str(paths["txt"]), "width": pl.width,
                         "height": pl.height, "span": span, "pixel": pl.pixel, "time": time.time(),
                         "score": pick.score, "comment": pick.image.comment, "applied": apply}
@@ -234,6 +269,14 @@ def restore(log=print) -> bool:
     gsettings_set("picture-uri", _unquote(prev["picture-uri"]))
     gsettings_set("picture-uri-dark", _unquote(prev["picture-uri-dark"]))
     gsettings_set("picture-options", _unquote(prev["picture-options"]))
+    uri = _unquote(prev["picture-uri"])
+    if uri.startswith("file://"):
+        from urllib.parse import unquote, urlparse
+        out = data_dir()
+        out.mkdir(parents=True, exist_ok=True)
+        link_current(Path(unquote(urlparse(uri).path)), out)
+        if session() == "niri":
+            restart_swaybg(log)
     state.pop("current", None)
     save_state(state)
     log(f"restored {_unquote(prev['picture-uri'])}")
@@ -251,6 +294,18 @@ Type=oneshot
 ExecStart={exec}
 Nice=15
 CPUWeight=20
+"""
+
+SWAYBG = """[Unit]
+Description=Show the current JXL-art wallpaper (swaybg) in niri
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+ConditionPathExists={link}
+
+[Service]
+ExecStart=/usr/bin/swaybg -m fill -i {link}
+Restart=on-failure
 """
 
 TIMER = """[Unit]
@@ -279,19 +334,27 @@ def install_timer(project: Path, every: str = "10min",
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / "jxlart-wallpaper.service").write_text(SERVICE.format(exec=shlex.join(args)))
     (unit_dir / "jxlart-wallpaper.timer").write_text(TIMER.format(every=every))
+    (unit_dir / SWAYBG_UNIT).write_text(SWAYBG.format(link=data_dir() / "current"))
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    # swaybg runs with the niri session only (GNOME draws its own background)
+    if subprocess.run(["systemctl", "--user", "cat", "niri.service"],
+                      capture_output=True).returncode == 0:
+        subprocess.run(["systemctl", "--user", "add-wants", "niri.service", SWAYBG_UNIT],
+                       check=True, capture_output=True)
     if enable:
         subprocess.run(["systemctl", "--user", "enable", "jxlart-wallpaper.timer"], check=True)
         # restart so a changed interval takes effect now
         subprocess.run(["systemctl", "--user", "restart", "jxlart-wallpaper.timer"], check=True)
-    log(f"installed {unit_dir}/jxlart-wallpaper.{{service,timer}}")
+    log(f"installed {unit_dir}/jxlart-wallpaper.{{service,timer}} and {SWAYBG_UNIT}")
     return unit_dir
 
 
 def uninstall_timer(log=print) -> None:
     unit_dir = _xdg("XDG_CONFIG_HOME", ".config") / "systemd" / "user"
     subprocess.run(["systemctl", "--user", "disable", "--now", "jxlart-wallpaper.timer"], check=False)
-    for n in ("jxlart-wallpaper.service", "jxlart-wallpaper.timer"):
+    subprocess.run(["systemctl", "--user", "stop", SWAYBG_UNIT], check=False, capture_output=True)
+    (unit_dir / "niri.service.wants" / SWAYBG_UNIT).unlink(missing_ok=True)
+    for n in ("jxlart-wallpaper.service", "jxlart-wallpaper.timer", SWAYBG_UNIT):
         (unit_dir / n).unlink(missing_ok=True)
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
     log("removed jxlart-wallpaper timer")

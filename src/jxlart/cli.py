@@ -266,8 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     pz.add_argument("--title", default="")
     pz.set_defaults(fn=cmd_poster)
 
-    w = sub.add_parser("wallpaper", help="generate a wallpaper for the current screen and set it in GNOME")
-    w.add_argument("--size", help="WxH instead of asking Mutter for the monitor size")
+    w = sub.add_parser("wallpaper", help="generate a wallpaper for the current screen and set it (GNOME or niri)")
+    w.add_argument("--size", help="WxH instead of asking Mutter or niri for the monitor size")
     w.add_argument("--pixel", default="auto", help="art pixel size (auto: screen width / ~1280)")
     w.add_argument("--span", action="store_true", help="one image across all monitors")
     w.add_argument("--count", type=int, default=96, help="candidates to score")
@@ -275,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--family", default="all")
     w.add_argument("--format", choices=("jxl", "png"), default="jxl",
                    help="wallpaper file: lossless JPEG XL at screen size (GNOME reads it natively) or PNG")
-    w.add_argument("--no-set", action="store_true", help="generate only, don't change GNOME settings")
+    w.add_argument("--no-set", action="store_true", help="generate only, don't change the background")
     w.add_argument("--keep", type=int, default=24, help="old wallpapers to keep")
     w.add_argument("-o", "--out", help="output directory (default ~/.local/share/backgrounds/jxlart)")
     w.add_argument("--restore", action="store_true", help="put back the wallpaper from before jxlart")

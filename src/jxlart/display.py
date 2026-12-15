@@ -1,9 +1,11 @@
-"""Current monitor layout from GNOME Mutter (org.gnome.Mutter.DisplayConfig
-GetCurrentState over the session bus, read with busctl's JSON output)."""
+"""Current monitor layout, from the running compositor: GNOME Mutter
+(org.gnome.Mutter.DisplayConfig GetCurrentState over the session bus, read
+with busctl's JSON output) or niri (``niri msg --json outputs``)."""
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass
 
@@ -55,13 +57,50 @@ def parse_state(state: dict) -> list[Monitor]:
     return out
 
 
+def session(env: dict | None = None) -> str:
+    """"niri" in a niri session, else "gnome". Read from
+    XDG_CURRENT_DESKTOP, which niri-session imports into the systemd user
+    environment (and unsets on logout), so timer runs see it too."""
+    env = os.environ if env is None else env
+    desktops = env.get("XDG_CURRENT_DESKTOP", "").lower().split(":")
+    return "niri" if "niri" in desktops else "gnome"
+
+
+def _niri_outputs_json() -> dict:
+    r = subprocess.run(["niri", "msg", "--json", "outputs"],
+                       capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        raise RuntimeError(f"cannot query niri outputs: {r.stderr.strip()}")
+    return json.loads(r.stdout)
+
+
+def parse_niri(outputs: dict) -> list[Monitor]:
+    """Active monitors from ``niri msg --json outputs``: a map of connector
+    name to output, where ``modes[current_mode]`` is the physical mode and
+    ``logical`` holds position, scale and transform ("Normal", "90",
+    "Flipped270", ...). Outputs that are off have no current mode or no
+    logical part. niri has no primary monitor."""
+    out = []
+    for name, o in sorted(outputs.items()):
+        cur, logical = o.get("current_mode"), o.get("logical")
+        if cur is None or not logical:
+            continue
+        w, h = o["modes"][cur]["width"], o["modes"][cur]["height"]
+        if logical["transform"].endswith(("90", "270")):
+            w, h = h, w
+        out.append(Monitor(name, w, h, logical["scale"], False, logical["x"], logical["y"]))
+    return out
+
+
 def monitors() -> list[Monitor]:
+    if session() == "niri":
+        return parse_niri(_niri_outputs_json())
     return parse_state(_current_state_json())
 
 
 def target_size(mons: list[Monitor], span: bool = False) -> tuple[int, int]:
-    """Wallpaper size in physical pixels. GNOME draws one picture per
-    monitor ("zoom"), so by default this is the largest active monitor and
+    """Wallpaper size in physical pixels. GNOME (and swaybg on niri) draws
+    one picture per monitor ("zoom" / "fill"), so by default this is the largest active monitor and
     the others crop it; ``span`` covers the whole layout instead
     ("spanned"), sized by logical positions at the largest scale."""
     if not mons:

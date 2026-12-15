@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from jxlart import wallpaper as wp
-from jxlart.display import Monitor, auto_pixel, parse_state, target_size
+from jxlart.display import Monitor, auto_pixel, parse_niri, parse_state, session, target_size
 from jxlart.render import find_tool
 
 
@@ -43,6 +43,53 @@ def test_target_size():
     assert target_size([mons[0]]) == (2560, 1600)
     w, h = target_size(mons, span=True)                           # 1280+2160 logical, x2 scale
     assert (w, h) == (round((1280 + 2160) * 2), round(3840 * 2))
+
+
+def _niri_out(name, w, h, current=0, logical=True, scale=1.0, x=0, y=0, transform="Normal"):
+    return {"name": name, "make": "ACME", "model": "P", "serial": None, "physical_size": None,
+            "modes": [{"width": 1280, "height": 800, "refresh_rate": 60000, "is_preferred": False},
+                      {"width": w, "height": h, "refresh_rate": 240000, "is_preferred": True}],
+            "current_mode": current, "is_custom_mode": False, "vrr_supported": False,
+            "vrr_enabled": False,
+            "logical": {"x": x, "y": y, "width": round(w / scale), "height": round(h / scale),
+                        "scale": scale, "transform": transform} if logical else None}
+
+
+# Shaped like `niri msg --json outputs` (captured from niri 26.04): a laptop
+# panel, a monitor rotated 90 degrees, and one that is connected but off.
+NIRI = {
+    "eDP-1": _niri_out("eDP-1", 2560, 1600, current=1, scale=1.0),
+    "DP-1": _niri_out("DP-1", 3840, 2160, current=1, scale=2.0, x=2560, transform="90"),
+    "DP-3": _niri_out("DP-3", 3840, 1100, current=None, logical=False),
+}
+
+
+def test_parse_niri_rotation_and_off_outputs():
+    mons = {m.connector: m for m in parse_niri(NIRI)}
+    assert set(mons) == {"eDP-1", "DP-1"}
+    assert (mons["eDP-1"].width, mons["eDP-1"].height, mons["eDP-1"].scale) == (2560, 1600, 1.0)
+    assert (mons["DP-1"].width, mons["DP-1"].height, mons["DP-1"].x) == (2160, 3840, 2560)
+    assert target_size([mons["eDP-1"]]) == (2560, 1600)
+
+
+def test_session_from_xdg_current_desktop():
+    assert session({"XDG_CURRENT_DESKTOP": "niri"}) == "niri"
+    assert session({"XDG_CURRENT_DESKTOP": "GNOME"}) == "gnome"
+    assert session({"XDG_CURRENT_DESKTOP": "foo:niri"}) == "niri"
+    assert session({}) == "gnome"
+
+
+def test_link_current_is_relative_and_replaced(tmp_path):
+    a, b = tmp_path / "jxlart-1.wallpaper.jxl", tmp_path / "jxlart-2.wallpaper.jxl"
+    a.write_text("a"), b.write_text("b")
+    link = wp.link_current(a, tmp_path)
+    assert link.is_symlink() and str(link.readlink()) == a.name
+    wp.link_current(b, tmp_path)
+    assert link.read_text() == "b" and not (tmp_path / ".current.tmp").exists()
+    elsewhere = tmp_path / "other"
+    elsewhere.mkdir()
+    wp.link_current(a, elsewhere)
+    assert (elsewhere / "current").readlink() == a.resolve()
 
 
 def test_auto_pixel():
@@ -118,9 +165,30 @@ def test_background_set_only_after_file_complete(tmp_path, monkeypatch):
 
     monkeypatch.setattr(wp, "set_background", fake_set)
     monkeypatch.setattr(wp, "gsettings_get", lambda k: "'file:///old.png'")
-    wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg", log=lambda m: None)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
+    monkeypatch.setattr(wp, "restart_swaybg", lambda log=print: pytest.fail("GNOME: no swaybg"))
+    out = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
+                 log=lambda m: None)
     assert seen == [(80, 120)]
     assert wp.load_state()["previous"]["picture-uri"] == "'file:///old.png'"
+    assert (tmp_path / "bg" / "current").resolve() == out.resolve()   # niri's link kept fresh
+
+
+@pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
+def test_niri_session_restarts_swaybg_after_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "niri")
+    monkeypatch.setattr(wp, "set_background", lambda path, options="zoom": None)
+    monkeypatch.setattr(wp, "gsettings_get", lambda k: "'file:///old.png'")
+    restarted = []
+    monkeypatch.setattr(wp, "restart_swaybg",
+                        lambda log=print: restarted.append((tmp_path / "bg" / "current").resolve()))
+    out = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
+                 log=lambda m: None)
+    assert restarted == [out.resolve()]                # link already points at the new file
+    # --no-set leaves both the link and swaybg alone
+    wp.run(size=(120, 80), pixel=1, count=4, apply=False, outdir=tmp_path / "bg", log=lambda m: None)
+    assert len(restarted) == 1 and (tmp_path / "bg" / "current").resolve() == out.resolve()
 
 
 @pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
