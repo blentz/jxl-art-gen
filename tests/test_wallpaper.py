@@ -5,8 +5,9 @@ import numpy as np
 import pytest
 
 from jxlart import wallpaper as wp
-from jxlart.display import Monitor, auto_pixel, parse_niri, parse_state, session, target_size
-from jxlart.render import find_tool
+from jxlart.display import (Monitor, auto_pixel, min_pixel, parse_niri, parse_state, session,
+                            target_size)
+from jxlart.render import MAX_FRAME, find_tool
 
 
 def _mode(w, h, current):
@@ -93,7 +94,42 @@ def test_link_current_is_relative_and_replaced(tmp_path):
 
 
 def test_auto_pixel():
-    assert [auto_pixel(w) for w in (1280, 1920, 2560, 3840, 5120)] == [1, 1, 2, 3, 4]
+    sizes = [(1024, 768), (1280, 800), (1920, 1080), (2560, 1600), (3840, 2160), (5120, 2880)]
+    assert [auto_pixel(w, h) for w, h in sizes] == [1, 2, 2, 3, 4, 5]
+    assert auto_pixel(1080, 1920) == 2                            # portrait: height decides
+    assert auto_pixel(5120, 1440) == 5                            # super-ultrawide
+
+
+@pytest.mark.parametrize("w,h", [(1920, 1080), (2560, 1600), (3440, 1440), (5120, 1440),
+                                 (1080, 1920), (7680, 2160), (1025, 1025)])
+@pytest.mark.parametrize("pixel", [None, 1, 2])
+def test_plan_art_fits_one_frame(w, h, pixel):
+    """The art never exceeds MAX_FRAME, even with an explicit --pixel."""
+    notes = []
+    pl = wp.plan((w, h), pixel, log=notes.append)
+    aw, ah = pl.art
+    assert aw <= MAX_FRAME and ah <= MAX_FRAME
+    assert aw * pl.pixel >= w and ah * pl.pixel >= h
+    assert pl.pixel == min_pixel(w, h) or pixel is None or pixel >= min_pixel(w, h)
+    assert bool(notes) == (pixel is not None and pixel < min_pixel(w, h))
+
+
+def test_plan_keeps_a_large_enough_pixel():
+    assert wp.plan((2560, 1600), 4, log=pytest.fail).pixel == 4
+
+
+def test_tree_repeats_past_max_frame(tmp_path):
+    """Why MAX_FRAME exists: x restarts at each 1024-pixel group, so a tree
+    one frame wide or narrower draws every column, and a wider one repeats."""
+    from jxlart.render import tree_to_jxl
+    from jxlart.score import decode
+    tree = "Width {w}\nHeight 8\nif x > 600\n - Set 255\n - Set 0\n"
+    tree_to_jxl(tree.format(w=1280), tmp_path / "wide.jxl")
+    row = decode(tmp_path / "wide.jxl")[0, :, 0]
+    assert row[1023] == 255 and row[1024] == 0                   # the left edge again
+    tree_to_jxl(tree.format(w=MAX_FRAME), tmp_path / "ok.jxl")
+    row = decode(tmp_path / "ok.jxl")[0, :, 0]
+    assert (row[:601] == 0).all() and (row[601:] == 255).all()
 
 
 def test_plan_art_covers_screen():

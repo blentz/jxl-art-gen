@@ -56,8 +56,13 @@ uv run jxlart wallpaper --uninstall-timer
   covers the whole layout instead (`picture-options` `spanned`), and
   `--size WxH` overrides detection.
 - **Art resolution.** Candidates are generated and scored at screen ÷
-  `--pixel`. The default is `auto`, aiming for about 1280 wide (2560x1600 → 2,
-  3840x2160 → 3), the scale the generators and scorer are tuned at. The art
+  `--pixel`. The default is `auto`, aiming for about 1280 wide, the scale the
+  generators and scorer are tuned at, but never more than 1024 on either side
+  (1920x1080 → 2, 2560x1600 → 3, 3840x2160 → 4). The cap is a JPEG XL limit,
+  not a taste: modular images are coded in groups of at most 1024x1024, and a
+  tree's `x` and `y` restart at each group's corner, so 1280-wide art would
+  draw columns 1024 onward as a copy of its left edge instead of continuing
+  the picture. A `--pixel` too small for the cap is raised, with a note. The art
   is upscaled with nearest neighbour to exactly the screen size, so it stays
   crisp, and saved as lossless JPEG XL, which GNOME reads natively (glycin).
   `--format png` writes a PNG instead.

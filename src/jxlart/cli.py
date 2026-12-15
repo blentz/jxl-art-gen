@@ -26,7 +26,7 @@ from pathlib import Path
 from .generate import Params, random_image
 from .formulas import FAMILIES, family_image
 from .motifs import GrammarParams
-from .render import jxl_to_png, tree_to_jxl
+from .render import MAX_FRAME, jxl_to_png, tree_to_jxl
 from .score import as_dict
 from .tree import parse
 
@@ -204,6 +204,15 @@ def _write_gallery(d: Path) -> Path:
     return d / "index.html"
 
 
+def _frame_size(v: str) -> int:
+    n = int(v)
+    if not 1 <= n <= MAX_FRAME:
+        raise argparse.ArgumentTypeError(
+            f"{n}: must be 1..{MAX_FRAME}; a tree's x and y restart every {MAX_FRAME} pixels, "
+            "so a larger image repeats instead of continuing")
+    return n
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="jxlart")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -216,7 +225,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def gen_opts(p, offset_default):
         p.add_argument("--seed", type=int)
-        p.add_argument("--size", type=int, default=512)
+        p.add_argument("--size", type=_frame_size, default=512,
+                       help=f"image side, at most {MAX_FRAME} (larger trees repeat themselves)")
         p.add_argument("--budget", type=int, default=24, help="grammar: max decision nodes (approx)")
         p.add_argument("--max-offset", type=int, default=offset_default)
         p.add_argument("--family", default="all",
@@ -268,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
 
     w = sub.add_parser("wallpaper", help="generate a wallpaper for the current screen and set it (GNOME or niri)")
     w.add_argument("--size", help="WxH instead of asking Mutter or niri for the monitor size")
-    w.add_argument("--pixel", default="auto", help="art pixel size (auto: screen width / ~1280)")
+    w.add_argument("--pixel", default="auto", help="art pixel size (auto: about 1280 wide, at most 1024 on each side)")
     w.add_argument("--span", action="store_true", help="one image across all monitors")
     w.add_argument("--count", type=int, default=96, help="candidates to score")
     w.add_argument("--seed", type=int)

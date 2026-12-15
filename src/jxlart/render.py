@@ -10,6 +10,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# Largest width and height a tree can draw without repeating. Modular images
+# are coded in groups of at most 1024x1024 ("GroupShift 3", the largest
+# jxl_from_tree accepts), and the tree's x and y properties count from each
+# group's own corner: a 1280-wide tree runs again from x=0 at x=1024, so
+# columns 1024.. repeat columns 0.. instead of continuing the picture.
+MAX_FRAME = 1024
+
 
 def find_tool(name: str) -> str:
     """$JXL_<NAME> env var, then ./bin in the project, then $PATH."""

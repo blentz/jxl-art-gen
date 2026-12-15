@@ -6,7 +6,10 @@ background, in GNOME and in niri.
    to the whole layout with ``span``.
 2. Generate at the *art resolution* (screen / pixel): the generators and
    scorer are tuned at ~1280 wide. On a 2560x1600 laptop panel, 1-pixel
-   formula features would otherwise read as grain.
+   formula features would otherwise read as grain. The art is also kept to
+   at most 1024 on each side (render.MAX_FRAME): a tree's x and y restart
+   in every 1024-pixel group, so wider art would repeat its left edge
+   instead of being drawn across the whole width.
 3. Sample candidates, score them in parallel, pick among the best.
 4. Write <name>.txt (tree), <name>.jxl (the art) and the wallpaper: the art
    upscaled with nearest neighbour to exactly the screen size, so it stays
@@ -37,9 +40,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .display import auto_pixel, monitors, session, target_size
+from .display import auto_pixel, min_pixel, monitors, session, target_size
 from .motifs import GrammarParams
-from .render import find_tool, tree_to_jxl
+from .render import MAX_FRAME, find_tool, tree_to_jxl
 from .score import decode
 from .tree import Image
 
@@ -133,11 +136,19 @@ class Plan:
         return -(-self.width // self.pixel), -(-self.height // self.pixel)
 
 
-def plan(size: tuple[int, int] | None = None, pixel: int | None = None, span: bool = False) -> Plan:
+def plan(size: tuple[int, int] | None = None, pixel: int | None = None, span: bool = False,
+         log=print) -> Plan:
+    """Screen size and art-pixel size. An explicit ``pixel`` too small for the
+    art to fit in one 1024 frame is raised (min_pixel): past 1024 the tree
+    would repeat itself across the screen instead of filling it."""
     if size is None:
         size = target_size(monitors(), span)
     w, h = size
-    return Plan(w, h, pixel or auto_pixel(w), span)
+    if pixel and pixel < min_pixel(w, h):
+        log(f"pixel size {pixel} would make the art wider or taller than {MAX_FRAME}, "
+            f"which repeats instead of filling the screen; using {min_pixel(w, h)}")
+        pixel = min_pixel(w, h)
+    return Plan(w, h, pixel or auto_pixel(w, h), span)
 
 
 def choose(pl: Plan, count: int, seed: int | None, families: tuple[str, ...] | None,
@@ -230,7 +241,7 @@ def run(size=None, pixel=None, span=False, count=96, seed=None, families=None, f
 
 def _run_locked(size, pixel, span, count, seed, families, fmt, apply, keep, outdir,
                 log, workers) -> Path:
-    pl = plan(size, pixel, span)
+    pl = plan(size, pixel, span, log)
     log(f"screen {pl.width}x{pl.height}{' (spanned)' if span else ''}, art "
         f"{pl.art[0]}x{pl.art[1]} at pixel size {pl.pixel}")
     pick = choose(pl, count, seed, families, log=log, workers=workers)

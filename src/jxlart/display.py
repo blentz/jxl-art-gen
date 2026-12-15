@@ -9,6 +9,8 @@ import os
 import subprocess
 from dataclasses import dataclass
 
+from .render import MAX_FRAME
+
 
 @dataclass
 class Monitor:
@@ -116,8 +118,15 @@ def target_size(mons: list[Monitor], span: bool = False) -> tuple[int, int]:
     return round((x1 - x0) * s), round((y1 - y0) * s)
 
 
-def auto_pixel(width: int) -> int:
+def min_pixel(width: int, height: int, frame: int = MAX_FRAME) -> int:
+    """Smallest art-pixel size whose art fits in one ``frame`` (MAX_FRAME)
+    on both sides; a larger tree repeats itself instead of filling the width."""
+    return max(1, -(-width // frame), -(-height // frame))
+
+
+def auto_pixel(width: int, height: int = 0) -> int:
     """Art-pixel size so the art resolution lands near 1280 wide, the scale
-    the generators and the scorer are tuned at (1920 -> 1, 2560 -> 2,
-    3840 -> 3)."""
-    return max(1, int(width / 1280 + 0.25))
+    the generators and the scorer are tuned at, but no larger than 1024 on
+    either side (see min_pixel): 1280 -> 2 (640 wide), 1920 -> 2, 2560 -> 3,
+    3840 -> 4."""
+    return max(int(width / 1280 + 0.25), min_pixel(width, height))
