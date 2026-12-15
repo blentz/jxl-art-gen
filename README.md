@@ -44,7 +44,7 @@ metrics.
 
 ```sh
 uv run jxlart wallpaper                  # generate for the current screen and set it
-uv run jxlart wallpaper --install-timer  # also refresh hourly, and within 10 min of a resolution change
+uv run jxlart wallpaper --install-timer  # also generate a new one every 10 minutes
 uv run jxlart wallpaper --restore        # put back the wallpaper you had before jxlart
 uv run jxlart wallpaper --uninstall-timer
 ```
@@ -56,21 +56,21 @@ uv run jxlart wallpaper --uninstall-timer
   `--size WxH` overrides detection.
 - **Art resolution.** Candidates are generated and scored at screen ÷
   `--pixel`. The default is `auto`, aiming for about 1280 wide (2560x1600 → 2,
-  3840x2160 → 3), the scale the generators and scorer are tuned at. The PNG
-  is upscaled with nearest neighbour to exactly the screen size, so the
-  pixel art stays crisp. `--format jxl` sets the JXL itself (`Upsample`, plus
-  `Upsample_EC` for compositions); it is a ~1 KB wallpaper read by GNOME's
-  glycin JXL loader, but softer.
+  3840x2160 → 3), the scale the generators and scorer are tuned at. The art
+  is upscaled with nearest neighbour to exactly the screen size, so it stays
+  crisp, and saved as lossless JPEG XL, which GNOME reads natively (glycin).
+  `--format png` writes a PNG instead.
 - **Choice.** `--count` candidates (default 96, all families) are scored in
   parallel, and one of the top 5 is picked, weighted by score.
 - **Files.** Images go to `~/.local/share/backgrounds/jxlart/` as `.txt`
-  (tree), `.jxl` and `.png`, keeping the newest `--keep` (24). State is kept in
-  `~/.local/state/jxlart/wallpaper.json`, including the pre-jxlart settings
-  for `--restore`. A lock file serializes runs.
+  (tree), `.jxl` (the art, usually under 2 KB) and `.wallpaper.jxl` (screen
+  size), keeping the newest `--keep` (24). The wallpaper is written under a
+  temporary name and renamed, and the background is set only after that.
+  State is kept in `~/.local/state/jxlart/wallpaper.json`, including the
+  pre-jxlart settings for `--restore`. A lock file serializes runs.
 - **Timer.** `--install-timer` writes `~/.config/systemd/user/jxlart-wallpaper.{service,timer}`.
-  It checks every `--check` (10min) and regenerates when the wallpaper is
-  older than `--every` (1h) or the screen size changed. A check that finds
-  nothing to do takes about 0.2s. Generation runs at `Nice=15` with
+  Every `--every` (10min), and 45s after login, it generates a new wallpaper,
+  sized to the screen at that moment. Generation runs at `Nice=15` with
   `--timer-workers` (8) scorers, about 15-25s. Logs:
   `journalctl --user -u jxlart-wallpaper`.
 

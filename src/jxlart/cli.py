@@ -9,7 +9,7 @@
   jxlart explain out/random/seed-7.txt            # figure: image, region map, formulas per region
   jxlart poster out/search -o out/poster.png      # captioned grid of a whole run
   jxlart wallpaper                                # new GNOME background sized to the screen
-  jxlart wallpaper --install-timer                # ...and refresh it hourly / on resolution change
+  jxlart wallpaper --install-timer                # ...and generate a new one every 10 minutes
   jxlart wallpaper --restore                      # put the previous background back
   jxlart gallery out/random                       # write index.html of the PNGs
 """
@@ -167,16 +167,12 @@ def cmd_wallpaper(a: argparse.Namespace) -> int:
     if a.size:
         w, h = a.size.lower().split("x")
         size = (int(w), int(h))
-    max_age = wp.parse_duration(a.max_age) if a.max_age else None
     pixel = None if a.pixel in (None, "auto") else int(a.pixel)
     out = wp.run(size, pixel, a.span, a.count, a.seed, _fams(a), a.format, not a.no_set,
-                 max_age, a.keep, Path(a.out) if a.out else None, log, a.workers)
-    if out:
-        print(out)
+                 a.keep, Path(a.out) if a.out else None, log, a.workers)
+    print(out)
     if a.install_timer:
-        # after generating, so the timer's first (immediate) run finds the
-        # wallpaper current and does nothing
-        wp.install_timer(Path(__file__).resolve().parents[2], a.every, a.check, extra, log=log)
+        wp.install_timer(Path(__file__).resolve().parents[2], a.every, extra, log=log)
     return 0
 
 
@@ -277,18 +273,15 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--count", type=int, default=96, help="candidates to score")
     w.add_argument("--seed", type=int)
     w.add_argument("--family", default="all")
-    w.add_argument("--format", choices=("png", "jxl"), default="png",
-                   help="png: crisp nearest-upscaled PNG; jxl: the JXL itself (Upsample, softer)")
+    w.add_argument("--format", choices=("jxl", "png"), default="jxl",
+                   help="wallpaper file: lossless JPEG XL at screen size (GNOME reads it natively) or PNG")
     w.add_argument("--no-set", action="store_true", help="generate only, don't change GNOME settings")
-    w.add_argument("--max-age", help="skip unless the current one is older than this (e.g. 1h) "
-                                     "or the screen size changed")
     w.add_argument("--keep", type=int, default=24, help="old wallpapers to keep")
     w.add_argument("-o", "--out", help="output directory (default ~/.local/share/backgrounds/jxlart)")
     w.add_argument("--restore", action="store_true", help="put back the wallpaper from before jxlart")
     w.add_argument("--install-timer", action="store_true",
-                   help="install a systemd user timer that refreshes it (see --every/--check)")
-    w.add_argument("--every", default="1h", help="timer: new wallpaper this often")
-    w.add_argument("--check", default="10min", help="timer: check for staleness/resolution change this often")
+                   help="install a systemd user timer that generates a new one every --every")
+    w.add_argument("--every", default="10min", help="timer interval, a systemd time span (10min, 1h)")
     w.add_argument("--uninstall-timer", action="store_true")
     w.add_argument("--workers", type=int, help="parallel scorers (default: all cores)")
     w.add_argument("--timer-workers", type=int, default=8, help="timer: parallel scorers")

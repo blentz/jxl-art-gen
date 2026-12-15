@@ -49,13 +49,6 @@ def test_auto_pixel():
     assert [auto_pixel(w) for w in (1280, 1920, 2560, 3840, 5120)] == [1, 1, 2, 3, 4]
 
 
-def test_parse_duration():
-    assert [wp.parse_duration(s) for s in ("90s", "30m", "10min", "1h", "2d", "15")] == \
-        [90, 1800, 600, 3600, 172800, 15]
-    with pytest.raises(ValueError):
-        wp.parse_duration("soon")
-
-
 def test_plan_art_covers_screen():
     pl = wp.Plan(2560, 1600, 3, False)
     aw, ah = pl.art
@@ -67,20 +60,6 @@ def test_upscale_nearest_exact_size():
     b = wp.upscale_nearest(a, 3, 8, 11)
     assert b.shape == (11, 8, 3)
     assert (b[0:3, 0:3] == a[0, 0]).all() and (b[10, 7] == a[3, 2]).all()
-
-
-def test_is_fresh(tmp_path):
-    f = tmp_path / "x.png"
-    f.write_bytes(b"")
-    pl = wp.Plan(100, 50, 1, False)
-    now = time.time()
-    st = {"current": {"file": str(f), "width": 100, "height": 50, "span": False, "time": now - 100}}
-    assert wp.is_fresh(st, pl, 3600, now)
-    assert not wp.is_fresh(st, pl, 60, now)                       # too old
-    assert not wp.is_fresh(st, wp.Plan(200, 50, 1, False), 3600, now)  # resolution changed
-    assert not wp.is_fresh(st, pl, None, now)                     # no max-age: always regenerate
-    f.unlink()
-    assert not wp.is_fresh(st, pl, 3600, now)                     # file gone
 
 
 def test_prune_keeps_newest(tmp_path):
@@ -104,7 +83,7 @@ def _have_tools():
 
 
 @pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
-@pytest.mark.parametrize("fmt,pixel", [("png", 2), ("png", 3), ("jxl", 2)])
+@pytest.mark.parametrize("fmt,pixel", [("jxl", 2), ("jxl", 3), ("png", 2)])
 def test_run_writes_screen_sized_wallpaper(tmp_path, monkeypatch, fmt, pixel):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     from PIL import Image as PILImage
@@ -113,26 +92,47 @@ def test_run_writes_screen_sized_wallpaper(tmp_path, monkeypatch, fmt, pixel):
                  outdir=tmp_path / "bg", log=lambda m: None)
     if fmt == "png":
         assert PILImage.open(out).size == (301, 157)
-    else:                                   # native JXL, Upsample to ~screen size
-        h, w, _ = decode(out).shape
-        assert w >= 301 and h >= 157 and w < 301 + pixel and h < 157 + pixel
+    else:
+        assert out.name.endswith(".wallpaper.jxl")
+    a = np.asarray(PILImage.open(out).convert("RGB")) if fmt == "png" else decode(out)
+    assert a.shape == (157, 301, 3)
+    art = decode(out.with_name(out.name.replace(".wallpaper.jxl", ".jxl").replace(".png", ".jxl")))
+    assert np.array_equal(a, wp.upscale_nearest(art, pixel, 301, 157))   # exact, crisp
     st = wp.load_state()
     assert st["current"]["width"] == 301 and "previous" not in st     # apply=False: no gsettings
-    # a second run with max-age is a no-op
-    assert wp.run(size=(301, 157), pixel=pixel, count=6, fmt=fmt, apply=False, max_age=3600,
-                  outdir=tmp_path / "bg", log=lambda m: None) is None
+    assert not list((tmp_path / "bg").glob(".*part*"))                # no temp files left
+    # no age check: a second run always makes a new one
+    again = wp.run(size=(301, 157), pixel=pixel, count=6, fmt=fmt, apply=False,
+                   outdir=tmp_path / "bg", log=lambda m: None)
+    assert again != out and again.exists() and out.exists()
+
+
+@pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
+def test_background_set_only_after_file_complete(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    seen = []
+
+    def fake_set(path, options="zoom"):
+        from jxlart.score import decode
+        seen.append(decode(path).shape[:2])        # must already be a complete file
+
+    monkeypatch.setattr(wp, "set_background", fake_set)
+    monkeypatch.setattr(wp, "gsettings_get", lambda k: "'file:///old.png'")
+    wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg", log=lambda m: None)
+    assert seen == [(80, 120)]
+    assert wp.load_state()["previous"]["picture-uri"] == "'file:///old.png'"
 
 
 @pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
 def test_concurrent_runs_serialize(tmp_path, monkeypatch):
-    """A timer run and a manual run at the same moment: the lock makes the
-    second wait, then find the wallpaper current and skip."""
+    """A timer run and a manual run at the same moment: the lock makes them
+    take turns, and each gets its own files even within the same second."""
     import threading
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     out = []
 
     def go():
-        out.append(wp.run(size=(160, 100), pixel=1, count=4, apply=False, max_age=3600,
+        out.append(wp.run(size=(160, 100), pixel=1, count=4, apply=False,
                           outdir=tmp_path / "bg", log=lambda m: None, workers=2))
 
     ts = [threading.Thread(target=go) for _ in range(2)]
@@ -140,5 +140,5 @@ def test_concurrent_runs_serialize(tmp_path, monkeypatch):
         t.start()
     for t in ts:
         t.join()
-    assert sorted(o is None for o in out) == [False, True]
-    assert len(list((tmp_path / "bg").glob("*.png"))) == 1
+    assert len(set(out)) == 2 and all(p.exists() for p in out)
+    assert len(list((tmp_path / "bg").glob("*.wallpaper.jxl"))) == 2

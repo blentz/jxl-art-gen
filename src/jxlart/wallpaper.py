@@ -7,13 +7,13 @@ background.
    scorer are tuned at ~1280 wide. On a 2560x1600 laptop panel, 1-pixel
    formula features would otherwise read as grain.
 3. Sample candidates, score them in parallel, pick among the best.
-4. Write <name>.txt / .jxl / .png. The PNG is upscaled with nearest
-   neighbour to exactly the screen size, so the pixel art stays crisp.
-   ``fmt="jxl"`` instead writes a native-size JXL with Upsample, which GNOME
-   reads through its glycin JXL loader; it is softer, but it's the tiny file
-   itself.
-5. gsettings: picture-uri, picture-uri-dark, picture-options. The first run
-   saves the previous values so ``restore`` can put them back.
+4. Write <name>.txt (tree), <name>.jxl (the art) and the wallpaper: the art
+   upscaled with nearest neighbour to exactly the screen size, so it stays
+   crisp, saved as lossless JPEG XL (<name>.wallpaper.jxl), which GNOME
+   reads natively through glycin. ``fmt="png"`` writes a PNG instead.
+5. Once every file is completely written (the wallpaper is renamed into place),
+   set gsettings picture-uri, picture-uri-dark, picture-options. The first
+   run saves the previous values so ``restore`` can put them back.
 
 State lives in $XDG_STATE_HOME/jxlart/wallpaper.json, images in
 $XDG_DATA_HOME/backgrounds/jxlart/ (old ones are pruned).
@@ -33,7 +33,7 @@ import numpy as np
 
 from .display import auto_pixel, monitors, target_size
 from .motifs import GrammarParams
-from .render import tree_to_jxl
+from .render import find_tool, tree_to_jxl
 from .score import decode
 from .tree import Image
 
@@ -139,27 +139,35 @@ def upscale_nearest(a: np.ndarray, pixel: int, width: int, height: int) -> np.nd
     return big[:height, :width]
 
 
-def write(img: Image, pl: Plan, outdir: Path, stem: str, fmt: str = "png") -> dict[str, Path]:
-    from PIL import Image as PILImage
+def write(img: Image, pl: Plan, outdir: Path, stem: str, fmt: str = "jxl") -> dict[str, Path]:
+    """<stem>.txt (tree) and <stem>.jxl (the art at art resolution), plus the
+    wallpaper itself at exactly the screen size, nearest-upscaled so it stays
+    crisp: <stem>.wallpaper.jxl, lossless (GNOME reads JPEG XL natively), or
+    <stem>.png. It is written under a temporary name and renamed into place,
+    so GNOME is never pointed at a half-written file."""
+    import tempfile
     outdir.mkdir(parents=True, exist_ok=True)
     paths = {"txt": outdir / f"{stem}.txt", "jxl": outdir / f"{stem}.jxl"}
     paths["txt"].write_text(img.to_text())
     tree_to_jxl(img.to_text(), paths["jxl"])
+    big = upscale_nearest(decode(paths["jxl"]).astype(np.uint8), pl.pixel, pl.width, pl.height)
     if fmt == "jxl":
-        if pl.pixel in (2, 4, 8):        # native upsampling to screen size
-            extra = [f"Upsample {pl.pixel}"]
-            if any(o.startswith("HiddenChannel") for o in img.options):
-                extra.append(f"Upsample_EC {pl.pixel}")
-            big = Image(img.tree, img.width, img.height, img.bitdepth, img.options + extra, img.comment)
-            paths["screen"] = outdir / f"{stem}.screen.jxl"
-            (outdir / f"{stem}.screen.txt").write_text(big.to_text())
-            tree_to_jxl(big.to_text(), paths["screen"])
-        else:
-            paths["screen"] = paths["jxl"]
-    else:
-        a = decode(paths["jxl"]).astype(np.uint8)
+        paths["screen"] = outdir / f"{stem}.wallpaper.jxl"
+        tmp = outdir / f".{stem}.part.jxl"
+        with tempfile.TemporaryDirectory() as td:
+            ppm = Path(td) / "w.ppm"
+            h, w, _ = big.shape
+            ppm.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + big.tobytes())
+            subprocess.run([find_tool("cjxl"), "-d", "0", "-e", "7", "--quiet", str(ppm), str(tmp)],
+                           check=True, capture_output=True)
+    elif fmt == "png":
+        from PIL import Image as PILImage
         paths["screen"] = outdir / f"{stem}.png"
-        PILImage.fromarray(upscale_nearest(a, pl.pixel, pl.width, pl.height)).save(paths["screen"], optimize=True)
+        tmp = outdir / f".{stem}.part.png"
+        PILImage.fromarray(big).save(tmp, format="PNG", optimize=True)
+    else:
+        raise ValueError(f"unknown format {fmt!r}")
+    tmp.replace(paths["screen"])
     return paths
 
 
@@ -175,44 +183,36 @@ def prune(outdir: Path, keep: int, protect: set[Path]) -> int:
     return removed
 
 
-def is_fresh(state: dict, pl: Plan, max_age: float | None, now: float | None = None) -> bool:
-    cur = state.get("current")
-    if not cur or max_age is None:
-        return False
-    now = now or time.time()
-    same = (cur.get("width"), cur.get("height"), cur.get("span", False)) == (pl.width, pl.height, pl.span)
-    return same and now - cur.get("time", 0) < max_age and Path(cur.get("file", "")).exists()
-
-
-def run(size=None, pixel=None, span=False, count=96, seed=None, families=None, fmt="png",
-        apply=True, max_age=None, keep=24, outdir: Path | None = None, log=print,
-        workers: int | None = None) -> Path | None:
-    """One generation. Runs are serialized by a lock file, so a timer run
-    and a manual run can't interleave; a run that waited re-checks
-    freshness after getting the lock."""
+def run(size=None, pixel=None, span=False, count=96, seed=None, families=None, fmt="jxl",
+        apply=True, keep=24, outdir: Path | None = None, log=print,
+        workers: int | None = None) -> Path:
+    """Generate one wallpaper and, once it is completely written, set it.
+    Always generates; there is no age check. Runs are serialized by a lock
+    file, so a timer run and a manual run can't interleave."""
     import fcntl
     lock = state_path().with_suffix(".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     with open(lock, "w") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)
-        return _run_locked(size, pixel, span, count, seed, families, fmt, apply, max_age,
+        return _run_locked(size, pixel, span, count, seed, families, fmt, apply,
                            keep, outdir, log, workers)
 
 
-def _run_locked(size, pixel, span, count, seed, families, fmt, apply, max_age, keep, outdir,
-                log, workers) -> Path | None:
+def _run_locked(size, pixel, span, count, seed, families, fmt, apply, keep, outdir,
+                log, workers) -> Path:
     pl = plan(size, pixel, span)
-    state = load_state()
-    if is_fresh(state, pl, max_age):
-        log(f"wallpaper is current ({pl.width}x{pl.height}); nothing to do")
-        return None
     log(f"screen {pl.width}x{pl.height}{' (spanned)' if span else ''}, art "
         f"{pl.art[0]}x{pl.art[1]} at pixel size {pl.pixel}")
     pick = choose(pl, count, seed, families, log=log, workers=workers)
     outdir = outdir or data_dir()
-    stem = time.strftime("jxlart-%Y%m%d-%H%M%S")
+    stem = base = time.strftime("jxlart-%Y%m%d-%H%M%S")
+    n = 1
+    while list(outdir.glob(stem + ".*")):      # two runs in the same second
+        n += 1
+        stem = f"{base}-{n}"
     paths = write(pick.image, pl, outdir, stem, fmt)
-    if apply:
+    state = load_state()
+    if apply:                                  # only now, with every file complete
         if "previous" not in state:          # remember what to restore, once
             state["previous"] = {k: gsettings_get(k) for k in KEYS}
         set_background(paths["screen"], "spanned" if span else "zoom")
@@ -240,16 +240,6 @@ def restore(log=print) -> bool:
     return True
 
 
-def parse_duration(s: str) -> float:
-    """'90s', '30m', '10min', '1h', '2d' -> seconds."""
-    import re
-    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(s|sec|m|min|h|hr|d)?\s*", s)
-    if not m:
-        raise ValueError(f"bad duration {s!r}")
-    return float(m.group(1)) * {"s": 1, "sec": 1, "m": 60, "min": 60, "h": 3600, "hr": 3600,
-                                "d": 86400, None: 1}[m.group(2)]
-
-
 # ---- systemd user timer ------------------------------------------------------
 
 SERVICE = """[Unit]
@@ -264,11 +254,11 @@ CPUWeight=20
 """
 
 TIMER = """[Unit]
-Description=Refresh the JXL-art wallpaper (hourly, and on resolution change)
+Description=Generate a new JXL-art wallpaper every {every}
 
 [Timer]
 OnStartupSec=45s
-OnUnitActiveSec={check}
+OnUnitActiveSec={every}
 AccuracySec=30s
 
 [Install]
@@ -276,22 +266,24 @@ WantedBy=timers.target
 """
 
 
-def install_timer(project: Path, every: str = "1h", check: str = "10min",
+def install_timer(project: Path, every: str = "10min",
                   extra_args: list[str] | None = None, enable: bool = True, log=print) -> Path:
-    """The timer fires every ``check``; the job regenerates only when the
-    wallpaper is older than ``every`` or the screen size changed, so a
-    resolution change is picked up within ``check``."""
+    """A timer that generates a new wallpaper every ``every`` (a systemd
+    time span such as 10min or 1h), and 45s after login. The interval counts
+    from when the previous run started."""
     import shlex
     import shutil
     uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
-    args = [uv, "run", "--project", str(project), "jxlart", "wallpaper", "--max-age", every] + (extra_args or [])
+    args = [uv, "run", "--project", str(project), "jxlart", "wallpaper"] + (extra_args or [])
     unit_dir = _xdg("XDG_CONFIG_HOME", ".config") / "systemd" / "user"
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / "jxlart-wallpaper.service").write_text(SERVICE.format(exec=shlex.join(args)))
-    (unit_dir / "jxlart-wallpaper.timer").write_text(TIMER.format(check=check))
+    (unit_dir / "jxlart-wallpaper.timer").write_text(TIMER.format(every=every))
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     if enable:
-        subprocess.run(["systemctl", "--user", "enable", "--now", "jxlart-wallpaper.timer"], check=True)
+        subprocess.run(["systemctl", "--user", "enable", "jxlart-wallpaper.timer"], check=True)
+        # restart so a changed interval takes effect now
+        subprocess.run(["systemctl", "--user", "restart", "jxlart-wallpaper.timer"], check=True)
     log(f"installed {unit_dir}/jxlart-wallpaper.{{service,timer}}")
     return unit_dir
 
