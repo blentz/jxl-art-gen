@@ -203,19 +203,29 @@ GOOD_ELEMENTARY = (18, 22, 26, 30, 45, 54, 57, 60, 62, 73, 75, 86, 89, 90, 101, 
                    150, 153, 154, 161, 165, 169, 182, 193, 195, 225)
 
 
+def _interior(rng: random.Random, width: int) -> int:
+    """A random column away from the edges, or the centre of a row too
+    narrow to have an interior (width < 3)."""
+    return rng.randrange(1, width - 1) if width > 2 else width // 2
+
+
 def _seed_row(rng: random.Random, k: int, levels: list[int], width: int, style: str) -> tuple[Node, list[int]]:
-    """Row-0 pattern as a tree, plus the state list (for reference sims)."""
+    """Row-0 pattern as a tree, plus the state list (for reference sims).
+    Works at any width: compose can fit a CA into a narrow region. Rows
+    wide enough for the full pattern draw the same random numbers as
+    before, so existing seeds still give the same images."""
     row = [0] * width
     if style == "dot":
-        p = width // 2 if rng.random() < 0.6 else rng.randrange(1, width - 1)
+        p = width // 2 if rng.random() < 0.6 else _interior(rng, width)
         row[p] = rng.randrange(1, k)
     elif style == "dots":
         for _ in range(rng.randint(2, 6)):
-            row[rng.randrange(1, width - 1)] = rng.randrange(1, k)
+            row[_interior(rng, width)] = rng.randrange(1, k)
     elif style == "uniform":
         row = [1] * width
-    else:   # random blocks
-        cuts = sorted(rng.sample(range(1, width), rng.randint(8, 48)))
+    else:   # random blocks; at most one cut per gap between columns
+        n = rng.randint(8, 48)
+        cuts = sorted(rng.sample(range(1, width), min(n, width - 1)))
         starts = [0] + cuts
         for a, b in zip(starts, starts[1:] + [width]):
             s = rng.randrange(k)
