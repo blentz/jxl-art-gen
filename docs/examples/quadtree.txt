@@ -1,0 +1,418 @@
+/* jxlart quadtree vicsek n=3 mask=((0, 1, 0), (1, 1, 1), (0, 1, 0)) depth=3 textured=True seed=120 */
+Bitdepth 8
+Width 384
+Height 384
+
+if c > 0
+  if c > 1
+    if PPrev > 32
+      if PPrev > 43
+        - Set 19
+        - Set 39
+      if PPrev > 24
+        - Set 15
+        - Set 63
+    if Prev > 32
+      if Prev > 43
+        - Set 135
+        - Set 85
+      if Prev > 24
+        - Set 38
+        - Set 121
+  if x > 255
+    if y > 255
+      - Set 29
+      if y > 127
+        if x > 340
+          if y > 212
+            - AvgAll 2
+            if y > 169
+              if x > 368
+                if y > 197
+                  - Set 35
+                  if y > 183
+                    - AvgW+N -2
+                    - Set 35
+                if x > 354
+                  - AvgW+N -2
+                  if y > 197
+                    - Set 35
+                    if y > 183
+                      - AvgW+N -2
+                      - Set 35
+              - AvgAll 2
+          if x > 297
+            if y > 212
+              if x > 325
+                if y > 240
+                  - Set 35
+                  if y > 226
+                    - AvgW+N -2
+                    - Set 35
+                if x > 311
+                  - AvgW+N -2
+                  if y > 240
+                    - Set 35
+                    if y > 226
+                      - AvgW+N -2
+                      - Set 35
+              if y > 169
+                if x > 325
+                  if y > 197
+                    - Set 35
+                    if y > 183
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 311
+                    - AvgW+N -2
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                if x > 325
+                  if y > 155
+                    - Set 35
+                    if y > 141
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 311
+                    - AvgW+N -2
+                    if y > 155
+                      - Set 35
+                      if y > 141
+                        - AvgW+N -2
+                        - Set 35
+            if y > 212
+              - AvgAll 2
+              if y > 169
+                if x > 283
+                  if y > 197
+                    - Set 35
+                    if y > 183
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 269
+                    - AvgW+N -2
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                - AvgAll 2
+        - Set 29
+    if x > 127
+      if y > 255
+        if x > 212
+          if y > 340
+            - AvgAll 2
+            if y > 297
+              if x > 240
+                if y > 325
+                  - Set 35
+                  if y > 311
+                    - AvgW+N -2
+                    - Set 35
+                if x > 226
+                  - AvgW+N -2
+                  if y > 325
+                    - Set 35
+                    if y > 311
+                      - AvgW+N -2
+                      - Set 35
+              - AvgAll 2
+          if x > 169
+            if y > 340
+              if x > 197
+                if y > 368
+                  - Set 35
+                  if y > 354
+                    - AvgW+N -2
+                    - Set 35
+                if x > 183
+                  - AvgW+N -2
+                  if y > 368
+                    - Set 35
+                    if y > 354
+                      - AvgW+N -2
+                      - Set 35
+              if y > 297
+                if x > 197
+                  if y > 325
+                    - Set 35
+                    if y > 311
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 183
+                    - AvgW+N -2
+                    if y > 325
+                      - Set 35
+                      if y > 311
+                        - AvgW+N -2
+                        - Set 35
+                if x > 197
+                  if y > 283
+                    - Set 35
+                    if y > 269
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 183
+                    - AvgW+N -2
+                    if y > 283
+                      - Set 35
+                      if y > 269
+                        - AvgW+N -2
+                        - Set 35
+            if y > 340
+              - AvgAll 2
+              if y > 297
+                if x > 155
+                  if y > 325
+                    - Set 35
+                    if y > 311
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 141
+                    - AvgW+N -2
+                    if y > 325
+                      - Set 35
+                      if y > 311
+                        - AvgW+N -2
+                        - Set 35
+                - AvgAll 2
+        if y > 127
+          if x > 212
+            if y > 212
+              - AvgAll 2
+              if y > 169
+                if x > 240
+                  if y > 197
+                    - Set 35
+                    if y > 183
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 226
+                    - AvgW+N -2
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                - AvgAll 2
+            if x > 169
+              if y > 212
+                if x > 197
+                  if y > 240
+                    - Set 35
+                    if y > 226
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 183
+                    - AvgW+N -2
+                    if y > 240
+                      - Set 35
+                      if y > 226
+                        - AvgW+N -2
+                        - Set 35
+                if y > 169
+                  if x > 197
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 183
+                      - AvgW+N -2
+                      if y > 197
+                        - Set 35
+                        if y > 183
+                          - AvgW+N -2
+                          - Set 35
+                  if x > 197
+                    if y > 155
+                      - Set 35
+                      if y > 141
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 183
+                      - AvgW+N -2
+                      if y > 155
+                        - Set 35
+                        if y > 141
+                          - AvgW+N -2
+                          - Set 35
+              if y > 212
+                - AvgAll 2
+                if y > 169
+                  if x > 155
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 141
+                      - AvgW+N -2
+                      if y > 197
+                        - Set 35
+                        if y > 183
+                          - AvgW+N -2
+                          - Set 35
+                  - AvgAll 2
+          if x > 212
+            if y > 84
+              - AvgAll 2
+              if y > 41
+                if x > 240
+                  if y > 69
+                    - Set 35
+                    if y > 55
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 226
+                    - AvgW+N -2
+                    if y > 69
+                      - Set 35
+                      if y > 55
+                        - AvgW+N -2
+                        - Set 35
+                - AvgAll 2
+            if x > 169
+              if y > 84
+                if x > 197
+                  if y > 112
+                    - Set 35
+                    if y > 98
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 183
+                    - AvgW+N -2
+                    if y > 112
+                      - Set 35
+                      if y > 98
+                        - AvgW+N -2
+                        - Set 35
+                if y > 41
+                  if x > 197
+                    if y > 69
+                      - Set 35
+                      if y > 55
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 183
+                      - AvgW+N -2
+                      if y > 69
+                        - Set 35
+                        if y > 55
+                          - AvgW+N -2
+                          - Set 35
+                  if x > 197
+                    if y > 27
+                      - Set 35
+                      if y > 13
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 183
+                      - AvgW+N -2
+                      if y > 27
+                        - Set 35
+                        if y > 13
+                          - AvgW+N -2
+                          - Set 35
+              if y > 84
+                - AvgAll 2
+                if y > 41
+                  if x > 155
+                    if y > 69
+                      - Set 35
+                      if y > 55
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 141
+                      - AvgW+N -2
+                      if y > 69
+                        - Set 35
+                        if y > 55
+                          - AvgW+N -2
+                          - Set 35
+                  - AvgAll 2
+      if y > 255
+        - Set 29
+        if y > 127
+          if x > 84
+            if y > 212
+              - AvgAll 2
+              if y > 169
+                if x > 112
+                  if y > 197
+                    - Set 35
+                    if y > 183
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 98
+                    - AvgW+N -2
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                - AvgAll 2
+            if x > 41
+              if y > 212
+                if x > 69
+                  if y > 240
+                    - Set 35
+                    if y > 226
+                      - AvgW+N -2
+                      - Set 35
+                  if x > 55
+                    - AvgW+N -2
+                    if y > 240
+                      - Set 35
+                      if y > 226
+                        - AvgW+N -2
+                        - Set 35
+                if y > 169
+                  if x > 69
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 55
+                      - AvgW+N -2
+                      if y > 197
+                        - Set 35
+                        if y > 183
+                          - AvgW+N -2
+                          - Set 35
+                  if x > 69
+                    if y > 155
+                      - Set 35
+                      if y > 141
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 55
+                      - AvgW+N -2
+                      if y > 155
+                        - Set 35
+                        if y > 141
+                          - AvgW+N -2
+                          - Set 35
+              if y > 212
+                - AvgAll 2
+                if y > 169
+                  if x > 27
+                    if y > 197
+                      - Set 35
+                      if y > 183
+                        - AvgW+N -2
+                        - Set 35
+                    if x > 13
+                      - AvgW+N -2
+                      if y > 197
+                        - Set 35
+                        if y > 183
+                          - AvgW+N -2
+                          - Set 35
+                  - AvgAll 2
+          - Set 29

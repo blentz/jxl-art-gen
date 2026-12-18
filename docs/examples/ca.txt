@@ -1,0 +1,102 @@
+/* jxlart ca kind=pascal2d k=6 nbs=(W, N) coefs=[5, 1] seed=uniform seed=37 */
+Bitdepth 8
+Width 384
+Height 384
+
+if c > 0
+  if c > 1
+    if PPrev > 133
+      if PPrev > 245
+        - Set 36
+        if PPrev > 208
+          - Set 101
+          - Set 242
+      if PPrev > 67
+        - Set 36
+        if PPrev > 39
+          - Set 242
+          - Set 165
+    if Prev > 133
+      if Prev > 245
+        - Set 182
+        - Set 36
+      if Prev > 67
+        - Set 242
+        if Prev > 39
+          - Set 109
+          - Set 242
+  if y > 0
+    if x > 0
+      if N > 133
+        if N > 245
+          if W > 133
+            if W > 245
+              - Set 36
+              if W > 208
+                - Set 42
+                - Set 174
+            if W > 67
+              - Set 93
+              if W > 39
+                - Set 242
+                - Set 248
+          if N > 208
+            if W > 133
+              if W > 245
+                - Set 93
+                if W > 208
+                  - Set 36
+                  - Set 42
+              if W > 67
+                - Set 248
+                if W > 39
+                  - Set 174
+                  - Set 242
+            if W > 133
+              if W > 245
+                - Set 248
+                if W > 208
+                  - Set 93
+                  - Set 36
+              if W > 67
+                - Set 242
+                if W > 39
+                  - Set 42
+                  - Set 174
+        if N > 67
+          if W > 133
+            if W > 245
+              - Set 42
+              if W > 208
+                - Set 174
+                - Set 242
+            if W > 67
+              - Set 36
+              if W > 39
+                - Set 248
+                - Set 93
+          if N > 39
+            if W > 133
+              if W > 245
+                - Set 242
+                if W > 208
+                  - Set 248
+                  - Set 93
+              if W > 67
+                - Set 174
+                if W > 39
+                  - Set 36
+                  - Set 42
+            if W > 133
+              if W > 245
+                - Set 174
+                if W > 208
+                  - Set 242
+                  - Set 248
+              if W > 67
+                - Set 42
+                if W > 39
+                  - Set 93
+                  - Set 36
+      - Set 42
+    - Set 42

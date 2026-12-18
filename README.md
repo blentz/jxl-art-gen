@@ -9,6 +9,57 @@ used by libjxl's `jxl_from_tree` (the same language as the
 [online JXL Art editor](https://www.januschka.com/jxl-art/)), and that tool
 encodes it.
 
+## Examples
+
+One of the best of 300 candidates from each family (`jxlart search --family F
+--seed 7 --size 384 --count 300`), with the size of the whole JPEG XL file.
+The tree behind each one is in [`docs/examples/`](docs/examples/).
+
+| | | |
+|:-:|:-:|:-:|
+| ![grammar](docs/examples/grammar.png) | ![ca](docs/examples/ca.png) | ![modular](docs/examples/modular.png) |
+| `grammar`, 68 B | `ca`, 157 B | `modular`, 354 B |
+| ![quadtree](docs/examples/quadtree.png) | ![curves](docs/examples/curves.png) | ![compose](docs/examples/compose.png) |
+| `quadtree`, 377 B | `curves`, 449 B | `compose`, 620 B |
+
+The `grammar` image is the whole of this tree, 68 bytes once encoded:
+
+```
+/* jxlart grammar seed=84 */
+Bitdepth 8
+Width 384
+Height 384
+RCT 27
+
+if |W| > 158
+  if |W| > 186
+    if N > 229
+      - N -7
+      if N > 67
+        if N-NN > 0
+          - NW 7
+          - AvgN+NE -7
+        - N 7
+    if N > 235
+      - N -1
+      if N > 5
+        if N-NN > 0
+          - N 1
+          - N -1
+        - N 1
+  if y > 0
+    if N-NN > -2
+      if W > 179
+        - W -8
+        if W > 69
+          if W-WW > 0
+            - W 8
+            - W -8
+          - W 8
+      - NE 0
+    - Set 246
+```
+
 ## Setup
 
 ```sh
@@ -61,6 +112,10 @@ uv run jxlart wallpaper --uninstall-timer
   positions into one `<run>.spanned.jxl`, set as `spanned`. `--span` makes one
   image across the whole layout instead, and `--size WxH` makes one image of
   that size and skips detection.
+  For example, one run on a 2560x1600 laptop panel above a 3840x1100 strip
+  (shown at 1/4 scale, in their layout):
+
+  ![two monitors, one image each](docs/examples/wallpaper-two-monitors.png)
 - **Art resolution.** Candidates are generated and scored at screen ÷
   `--pixel`. The default is `auto`, aiming for about 1280 wide, the scale the
   generators and scorer are tuned at, but never more than 1024 on either side
@@ -273,6 +328,7 @@ The authoritative reference is `third_party/libjxl/tools/jxl_from_tree.cc`.
 - `src/jxlart/render.py`: wrappers for `jxl_from_tree` and `djxl`
 - `src/jxlart/cli.py`: the `jxlart` CLI
 - `examples/`: hand-written trees
+- `docs/examples/`: the README's example images and their trees
 
 ## License
 

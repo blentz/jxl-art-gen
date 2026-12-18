@@ -1,0 +1,33 @@
+/* jxlart grammar seed=84 */
+Bitdepth 8
+Width 384
+Height 384
+RCT 27
+
+if |W| > 158
+  if |W| > 186
+    if N > 229
+      - N -7
+      if N > 67
+        if N-NN > 0
+          - NW 7
+          - AvgN+NE -7
+        - N 7
+    if N > 235
+      - N -1
+      if N > 5
+        if N-NN > 0
+          - N 1
+          - N -1
+        - N 1
+  if y > 0
+    if N-NN > -2
+      if W > 179
+        - W -8
+        if W > 69
+          if W-WW > 0
+            - W 8
+            - W -8
+          - W 8
+      - NE 0
+    - Set 246

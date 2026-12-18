@@ -1,0 +1,393 @@
+/* jxlart modular palette product m=8 s=36 a=2 b=2 c=1 seed=129 */
+Bitdepth 8
+Width 96
+Height 96
+Upsample 4
+
+if c > 0
+  if c > 1
+    if PPrev > 126
+      if PPrev > 198
+        - Set 242
+        if PPrev > 162
+          - Set 208
+          - Set 58
+      if PPrev > 54
+        - Set 36
+        if PPrev > 18
+          - Set 53
+          - Set 203
+    if Prev > 126
+      if Prev > 198
+        if Prev > 234
+          - Set 36
+          - Set 126
+        - Set 242
+      if Prev > 54
+        if Prev > 90
+          - Set 242
+          - Set 170
+        - Set 36
+  if x > 0
+    if y > 47
+      if y > 71
+        if y > 83
+          if y > 89
+            if y > 92
+              if y > 94
+                if W > 216
+                  - W -252
+                  - W 36
+                if y > 93
+                  - W 0
+                  if W > 0
+                    - W -36
+                    - W 252
+              if y > 91
+                if W > 36
+                  - W -72
+                  - W 216
+                if y > 90
+                  if W > 72
+                    - W -108
+                    - W 180
+                  if W > 108
+                    - W -144
+                    - W 144
+            if y > 86
+              if y > 88
+                if W > 144
+                  - W -180
+                  - W 108
+                if y > 87
+                  if W > 180
+                    - W -216
+                    - W 72
+                  if W > 216
+                    - W -252
+                    - W 36
+              if y > 85
+                - W 0
+                if y > 84
+                  if W > 0
+                    - W -36
+                    - W 252
+                  if W > 36
+                    - W -72
+                    - W 216
+          if y > 77
+            if y > 80
+              if y > 82
+                if W > 72
+                  - W -108
+                  - W 180
+                if y > 81
+                  if W > 108
+                    - W -144
+                    - W 144
+                  if W > 144
+                    - W -180
+                    - W 108
+              if y > 79
+                if W > 180
+                  - W -216
+                  - W 72
+                if y > 78
+                  if W > 216
+                    - W -252
+                    - W 36
+                  - W 0
+            if y > 74
+              if y > 76
+                if W > 0
+                  - W -36
+                  - W 252
+                if y > 75
+                  if W > 36
+                    - W -72
+                    - W 216
+                  if W > 72
+                    - W -108
+                    - W 180
+              if y > 73
+                if W > 108
+                  - W -144
+                  - W 144
+                if y > 72
+                  if W > 144
+                    - W -180
+                    - W 108
+                  if W > 180
+                    - W -216
+                    - W 72
+        if y > 59
+          if y > 65
+            if y > 68
+              if y > 70
+                if W > 216
+                  - W -252
+                  - W 36
+                if y > 69
+                  - W 0
+                  if W > 0
+                    - W -36
+                    - W 252
+              if y > 67
+                if W > 36
+                  - W -72
+                  - W 216
+                if y > 66
+                  if W > 72
+                    - W -108
+                    - W 180
+                  if W > 108
+                    - W -144
+                    - W 144
+            if y > 62
+              if y > 64
+                if W > 144
+                  - W -180
+                  - W 108
+                if y > 63
+                  if W > 180
+                    - W -216
+                    - W 72
+                  if W > 216
+                    - W -252
+                    - W 36
+              if y > 61
+                - W 0
+                if y > 60
+                  if W > 0
+                    - W -36
+                    - W 252
+                  if W > 36
+                    - W -72
+                    - W 216
+          if y > 53
+            if y > 56
+              if y > 58
+                if W > 72
+                  - W -108
+                  - W 180
+                if y > 57
+                  if W > 108
+                    - W -144
+                    - W 144
+                  if W > 144
+                    - W -180
+                    - W 108
+              if y > 55
+                if W > 180
+                  - W -216
+                  - W 72
+                if y > 54
+                  if W > 216
+                    - W -252
+                    - W 36
+                  - W 0
+            if y > 50
+              if y > 52
+                if W > 0
+                  - W -36
+                  - W 252
+                if y > 51
+                  if W > 36
+                    - W -72
+                    - W 216
+                  if W > 72
+                    - W -108
+                    - W 180
+              if y > 49
+                if W > 108
+                  - W -144
+                  - W 144
+                if y > 48
+                  if W > 144
+                    - W -180
+                    - W 108
+                  if W > 180
+                    - W -216
+                    - W 72
+      if y > 23
+        if y > 35
+          if y > 41
+            if y > 44
+              if y > 46
+                if W > 216
+                  - W -252
+                  - W 36
+                if y > 45
+                  - W 0
+                  if W > 0
+                    - W -36
+                    - W 252
+              if y > 43
+                if W > 36
+                  - W -72
+                  - W 216
+                if y > 42
+                  if W > 72
+                    - W -108
+                    - W 180
+                  if W > 108
+                    - W -144
+                    - W 144
+            if y > 38
+              if y > 40
+                if W > 144
+                  - W -180
+                  - W 108
+                if y > 39
+                  if W > 180
+                    - W -216
+                    - W 72
+                  if W > 216
+                    - W -252
+                    - W 36
+              if y > 37
+                - W 0
+                if y > 36
+                  if W > 0
+                    - W -36
+                    - W 252
+                  if W > 36
+                    - W -72
+                    - W 216
+          if y > 29
+            if y > 32
+              if y > 34
+                if W > 72
+                  - W -108
+                  - W 180
+                if y > 33
+                  if W > 108
+                    - W -144
+                    - W 144
+                  if W > 144
+                    - W -180
+                    - W 108
+              if y > 31
+                if W > 180
+                  - W -216
+                  - W 72
+                if y > 30
+                  if W > 216
+                    - W -252
+                    - W 36
+                  - W 0
+            if y > 26
+              if y > 28
+                if W > 0
+                  - W -36
+                  - W 252
+                if y > 27
+                  if W > 36
+                    - W -72
+                    - W 216
+                  if W > 72
+                    - W -108
+                    - W 180
+              if y > 25
+                if W > 108
+                  - W -144
+                  - W 144
+                if y > 24
+                  if W > 144
+                    - W -180
+                    - W 108
+                  if W > 180
+                    - W -216
+                    - W 72
+        if y > 11
+          if y > 17
+            if y > 20
+              if y > 22
+                if W > 216
+                  - W -252
+                  - W 36
+                if y > 21
+                  - W 0
+                  if W > 0
+                    - W -36
+                    - W 252
+              if y > 19
+                if W > 36
+                  - W -72
+                  - W 216
+                if y > 18
+                  if W > 72
+                    - W -108
+                    - W 180
+                  if W > 108
+                    - W -144
+                    - W 144
+            if y > 14
+              if y > 16
+                if W > 144
+                  - W -180
+                  - W 108
+                if y > 15
+                  if W > 180
+                    - W -216
+                    - W 72
+                  if W > 216
+                    - W -252
+                    - W 36
+              if y > 13
+                - W 0
+                if y > 12
+                  if W > 0
+                    - W -36
+                    - W 252
+                  if W > 36
+                    - W -72
+                    - W 216
+          if y > 5
+            if y > 8
+              if y > 10
+                if W > 72
+                  - W -108
+                  - W 180
+                if y > 9
+                  if W > 108
+                    - W -144
+                    - W 144
+                  if W > 144
+                    - W -180
+                    - W 108
+              if y > 7
+                if W > 180
+                  - W -216
+                  - W 72
+                if y > 6
+                  if W > 216
+                    - W -252
+                    - W 36
+                  - W 0
+            if y > 2
+              if y > 4
+                if W > 0
+                  - W -36
+                  - W 252
+                if y > 3
+                  if W > 36
+                    - W -72
+                    - W 216
+                  if W > 72
+                    - W -108
+                    - W 180
+              if y > 1
+                if W > 108
+                  - W -144
+                  - W 144
+                if y > 0
+                  if W > 144
+                    - W -180
+                    - W 108
+                  if W > 180
+                    - W -216
+                    - W 72
+    if N > 180
+      - N -216
+      - N 72
