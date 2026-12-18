@@ -8,7 +8,7 @@
   jxlart random --family compose --png            # region formula + a formula/palette per region
   jxlart explain out/random/seed-7.txt            # figure: image, region map, formulas per region
   jxlart poster out/search -o out/poster.png      # captioned grid of a whole run
-  jxlart wallpaper                                # new GNOME background sized to the screen
+  jxlart wallpaper                                # new background per monitor, each sized to it
   jxlart wallpaper --install-timer                # ...and generate a new one every 10 minutes
   jxlart wallpaper --restore                      # put the previous background back
   jxlart gallery out/random                       # write index.html of the PNGs
@@ -168,9 +168,10 @@ def cmd_wallpaper(a: argparse.Namespace) -> int:
         w, h = a.size.lower().split("x")
         size = (int(w), int(h))
     pixel = None if a.pixel in (None, "auto") else int(a.pixel)
-    out = wp.run(size, pixel, a.span, a.count, a.seed, _fams(a), a.format, not a.no_set,
-                 a.keep, Path(a.out) if a.out else None, log, a.workers)
-    print(out)
+    outs = wp.run(size, pixel, a.span, a.count, a.seed, _fams(a), a.format, not a.no_set,
+                  a.keep, Path(a.out) if a.out else None, log, a.workers)
+    for out in outs:
+        print(out)
     if a.install_timer:
         wp.install_timer(Path(__file__).resolve().parents[2], a.every, extra, log=log)
     return 0
@@ -279,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     w = sub.add_parser("wallpaper", help="generate a wallpaper for the current screen and set it (GNOME or niri)")
     w.add_argument("--size", help="WxH instead of asking Mutter or niri for the monitor size")
     w.add_argument("--pixel", default="auto", help="art pixel size (auto: about 1280 wide, at most 1024 on each side)")
-    w.add_argument("--span", action="store_true", help="one image across all monitors")
+    w.add_argument("--span", action="store_true", help="one image across all monitors (default: one per monitor, each at its own size)")
     w.add_argument("--count", type=int, default=96, help="candidates to score")
     w.add_argument("--seed", type=int)
     w.add_argument("--family", default="all")

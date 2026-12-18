@@ -49,12 +49,18 @@ uv run jxlart wallpaper --restore        # put back the wallpaper you had before
 uv run jxlart wallpaper --uninstall-timer
 ```
 
-- **Size.** The screen size comes from Mutter (`org.gnome.Mutter.DisplayConfig`
+- **Size.** Monitor sizes come from Mutter (`org.gnome.Mutter.DisplayConfig`
   `GetCurrentState`, via `busctl --json`), or in a niri session
-  (`XDG_CURRENT_DESKTOP=niri`) from `niri msg --json outputs`: the largest active monitor's
-  current mode in physical pixels, with rotation accounted for. `--span`
-  covers the whole layout instead (`picture-options` `spanned`), and
-  `--size WxH` overrides detection.
+  (`XDG_CURRENT_DESKTOP=niri`) from `niri msg --json outputs`: each active
+  monitor's current mode in physical pixels, with rotation accounted for.
+- **Multiple monitors.** Each monitor gets its own image, generated and
+  scored at its own size and art resolution, so a laptop panel and an
+  ultrawide each get art that fits them instead of a crop of one big image.
+  niri shows each on its own output (below). GNOME can show only one picture,
+  so there the per-monitor images are also laid out at the monitors'
+  positions into one `<run>.spanned.jxl`, set as `spanned`. `--span` makes one
+  image across the whole layout instead, and `--size WxH` makes one image of
+  that size and skips detection.
 - **Art resolution.** Candidates are generated and scored at screen ÷
   `--pixel`. The default is `auto`, aiming for about 1280 wide, the scale the
   generators and scorer are tuned at, but never more than 1024 on either side
@@ -70,7 +76,8 @@ uv run jxlart wallpaper --uninstall-timer
   parallel, and one of the top 5 is picked, weighted by score.
 - **Files.** Images go to `~/.local/share/backgrounds/jxlart/` as `.txt`
   (tree), `.jxl` (the art, usually under 2 KB) and `.wallpaper.jxl` (screen
-  size), keeping the newest `--keep` (24). The wallpaper is written under a
+  size), keeping the newest `--keep` (24) runs. With several monitors each
+  file carries the connector, as in `jxlart-20261217-201406.eDP-1.wallpaper.jxl`. The wallpaper is written under a
   temporary name and renamed, and the background is set only after that.
   State is kept in `~/.local/state/jxlart/wallpaper.json`, including the
   pre-jxlart settings for `--restore`. A lock file serializes runs.
@@ -81,10 +88,16 @@ uv run jxlart wallpaper --uninstall-timer
   `journalctl --user -u jxlart-wallpaper`.
 - **niri.** niri draws no background, so `--install-timer` also writes
   `jxlart-swaybg.service`, which runs `swaybg -m fill` on
-  `~/.local/share/backgrounds/jxlart/current` and is added to `niri.service`'s
-  wants, so it runs only in niri sessions. Every run that sets the
-  background points `current` at the new file (in GNOME too, so niri starts
-  with the newest one) and, in a niri session, restarts swaybg to show it.
+  `~/.local/share/backgrounds/jxlart/current` for every output, and on
+  `current-<connector>` for each output that has one, and is added to
+  `niri.service`'s wants, so it runs only in niri sessions. Every run that
+  sets the background points `current` at the new file (the largest
+  monitor's), and `current-<connector>` at each monitor's own, removing
+  links for monitors not in the run. It does this in GNOME too, so niri
+  starts with the newest ones, and in a niri session it restarts swaybg to
+  show them. A shell that draws its own wallpaper can replace swaybg with a
+  drop-in on that unit that reads the same links. For DankMaterialShell, run
+  `dms ipc call wallpaper setFor <connector> <file>` for each one.
   swaybg reads JPEG XL through gdk-pixbuf's JXL loader. `--span` is not
   supported there; swaybg fills each output.
 

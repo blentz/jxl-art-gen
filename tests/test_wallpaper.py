@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from jxlart import wallpaper as wp
-from jxlart.display import (Monitor, auto_pixel, min_pixel, parse_niri, parse_state, session,
-                            target_size)
+from jxlart.display import (Monitor, auto_pixel, layout, min_pixel, parse_niri, parse_state,
+                            session, target_size)
 from jxlart.render import MAX_FRAME, find_tool
 
 
@@ -171,7 +171,7 @@ def test_run_writes_screen_sized_wallpaper(tmp_path, monkeypatch, fmt, pixel):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     from PIL import Image as PILImage
     from jxlart.score import decode
-    out = wp.run(size=(301, 157), pixel=pixel, count=6, seed=3, fmt=fmt, apply=False,
+    out, = wp.run(size=(301, 157), pixel=pixel, count=6, seed=3, fmt=fmt, apply=False,
                  outdir=tmp_path / "bg", log=lambda m: None)
     if fmt == "png":
         assert PILImage.open(out).size == (301, 157)
@@ -185,7 +185,7 @@ def test_run_writes_screen_sized_wallpaper(tmp_path, monkeypatch, fmt, pixel):
     assert st["current"]["width"] == 301 and "previous" not in st     # apply=False: no gsettings
     assert not list((tmp_path / "bg").glob(".*part*"))                # no temp files left
     # no age check: a second run always makes a new one
-    again = wp.run(size=(301, 157), pixel=pixel, count=6, fmt=fmt, apply=False,
+    again, = wp.run(size=(301, 157), pixel=pixel, count=6, fmt=fmt, apply=False,
                    outdir=tmp_path / "bg", log=lambda m: None)
     assert again != out and again.exists() and out.exists()
 
@@ -203,8 +203,8 @@ def test_background_set_only_after_file_complete(tmp_path, monkeypatch):
     monkeypatch.setattr(wp, "gsettings_get", lambda k: "'file:///old.png'")
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
     monkeypatch.setattr(wp, "restart_swaybg", lambda log=print: pytest.fail("GNOME: no swaybg"))
-    out = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
-                 log=lambda m: None)
+    out, = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
+                  log=lambda m: None)
     assert seen == [(80, 120)]
     assert wp.load_state()["previous"]["picture-uri"] == "'file:///old.png'"
     assert (tmp_path / "bg" / "current").resolve() == out.resolve()   # niri's link kept fresh
@@ -219,8 +219,8 @@ def test_niri_session_restarts_swaybg_after_link(tmp_path, monkeypatch):
     restarted = []
     monkeypatch.setattr(wp, "restart_swaybg",
                         lambda log=print: restarted.append((tmp_path / "bg" / "current").resolve()))
-    out = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
-                 log=lambda m: None)
+    out, = wp.run(size=(120, 80), pixel=1, count=4, apply=True, outdir=tmp_path / "bg",
+                  log=lambda m: None)
     assert restarted == [out.resolve()]                # link already points at the new file
     # --no-set leaves both the link and swaybg alone
     wp.run(size=(120, 80), pixel=1, count=4, apply=False, outdir=tmp_path / "bg", log=lambda m: None)
@@ -236,7 +236,7 @@ def test_concurrent_runs_serialize(tmp_path, monkeypatch):
     out = []
 
     def go():
-        out.append(wp.run(size=(160, 100), pixel=1, count=4, apply=False,
+        out.extend(wp.run(size=(160, 100), pixel=1, count=4, apply=False,
                           outdir=tmp_path / "bg", log=lambda m: None, workers=2))
 
     ts = [threading.Thread(target=go) for _ in range(2)]
@@ -246,3 +246,100 @@ def test_concurrent_runs_serialize(tmp_path, monkeypatch):
         t.join()
     assert len(set(out)) == 2 and all(p.exists() for p in out)
     assert len(list((tmp_path / "bg").glob("*.wallpaper.jxl"))) == 2
+
+
+# The layout this was written for: a 2560x1600 laptop panel at scale 1, and
+# a 3840x1100 strip at scale 2 below it (logical 1920x550 at 320,1600).
+TWO = [Monitor("eDP-1", 2560, 1600, 1.0, False, 0, 0),
+       Monitor("DP-3", 3840, 1100, 2.0, False, 320, 1600)]
+
+
+def test_plans_one_per_monitor_at_its_own_size():
+    pls = wp.plans(mons=TWO, log=pytest.fail)
+    assert [(p.connector, p.width, p.height) for p in pls] == [
+        ("DP-3", 3840, 1100), ("eDP-1", 2560, 1600)]             # largest first
+    for p in pls:
+        assert p.art[0] <= MAX_FRAME and p.art[1] <= MAX_FRAME
+    assert [p.pixel for p in pls] == [4, 3]                       # each tuned to its own width
+    assert len(wp.plans(mons=TWO, span=True)) == 1                # --span: one across the layout
+    assert len(wp.plans((800, 600), mons=TWO)) == 1               # --size: one of that size
+    one, = wp.plans(mons=TWO[:1])
+    assert (one.connector, one.width) == ("eDP-1", 2560)
+
+
+def test_layout_and_compose_spanned():
+    (cw, ch), rects = layout(TWO)
+    assert (cw, ch) == (5120, 4300)                               # logical bbox at scale 2
+    assert [r[1:] for r in rects] == [(0, 0, 5120, 3200), (640, 3200, 3840, 1100)]
+    small = [Monitor("A", 4, 2, 1.0, False, 0, 0), Monitor("B", 2, 2, 1.0, False, 4, 1)]
+    a = np.full((2, 4, 3), 10, np.uint8)
+    b = np.full((2, 2, 3), 20, np.uint8)
+    c = wp.compose_spanned({"A": a, "B": b}, small)
+    assert c.shape == (3, 6, 3)
+    assert (c[0:2, 0:4] == 10).all() and (c[1:3, 4:6] == 20).all()
+    assert (c[2, 0:4] == 0).all() and (c[0, 4:6] == 0).all()     # gaps stay black
+
+
+def test_link_outputs_drops_stale(tmp_path):
+    a, b = tmp_path / "jxlart-1.A.wallpaper.jxl", tmp_path / "jxlart-1.B.wallpaper.jxl"
+    a.write_text("a"), b.write_text("b")
+    (tmp_path / "current-GONE").symlink_to("nowhere")
+    wp.link_outputs({"A": a, "B": b}, tmp_path)
+    assert sorted(p.name for p in tmp_path.glob("current-*")) == ["current-A", "current-B"]
+    assert (tmp_path / "current-B").read_text() == "b"
+    wp.link_outputs({}, tmp_path)
+    assert not list(tmp_path.glob("current-*"))
+
+
+def test_swaybg_unit_gives_each_output_its_own_image(tmp_path):
+    """Run the unit's ExecStart (systemd's $$ unescaped) with swaybg swapped for echo."""
+    import shlex
+    import subprocess
+    unit = wp.SWAYBG.format(link=tmp_path / "current", dir=tmp_path)
+    cmd = next(l for l in unit.splitlines() if l.startswith("ExecStart="))[len("ExecStart="):]
+    argv = [w.replace("$$", "$").replace("/usr/bin/swaybg", "echo") for w in shlex.split(cmd)]
+    for n in ("current", "current-eDP-1", "current-DP-3"):
+        (tmp_path / n).write_text("x")
+    (tmp_path / "current-OLD").symlink_to("pruned")              # dangling: skipped
+    got = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.split()
+    assert got == ["-m", "fill", "-i", "current", "-o", "DP-3", "-m", "fill", "-i", "current-DP-3",
+                   "-o", "eDP-1", "-m", "fill", "-i", "current-eDP-1"]
+
+
+SMALL_TWO = [Monitor("eDP-1", 160, 100, 1.0, False, 0, 0),
+             Monitor("DP-3", 300, 60, 2.0, False, 20, 100)]
+
+
+@pytest.mark.skipif(not _have_tools(), reason="libjxl tools not built")
+@pytest.mark.parametrize("desktop", ["niri", "GNOME"])
+def test_run_per_monitor(tmp_path, monkeypatch, desktop):
+    from jxlart.score import decode
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+    monkeypatch.setattr(wp, "monitors", lambda: SMALL_TWO)
+    set_to = []
+    monkeypatch.setattr(wp, "set_background", lambda path, options="zoom": set_to.append(
+        (decode(path).shape[:2], options)))
+    monkeypatch.setattr(wp, "gsettings_get", lambda k: "'file:///old.png'")
+    restarted = []
+    monkeypatch.setattr(wp, "restart_swaybg", lambda log=print: restarted.append(1))
+    bg = tmp_path / "bg"
+    outs = wp.run(count=4, seed=5, apply=True, outdir=bg, log=lambda m: None, workers=2)
+    assert [o.name.split(".")[1] for o in outs] == ["DP-3", "eDP-1"]
+    assert [decode(o).shape[:2] for o in outs] == [(60, 300), (100, 160)]   # each its own size
+    assert len({o.name.split(".")[0] for o in outs}) == 1                   # one run, pruned together
+    assert (bg / "current").resolve() == outs[0].resolve()
+    assert (bg / "current-eDP-1").resolve() == outs[1].resolve()
+    assert (bg / "current-DP-3").resolve() == outs[0].resolve()
+    st = wp.load_state()["current"]
+    assert [o["connector"] for o in st["outputs"]] == ["DP-3", "eDP-1"]
+    if desktop == "niri":
+        assert restarted == [1] and set_to == [((60, 300), "zoom")]
+    else:
+        (cw, ch), _ = layout(SMALL_TWO)
+        assert not restarted and set_to == [((ch, cw), "spanned")]
+        assert st["file"].endswith(".spanned.jxl")
+    # back to one monitor: its link goes, only current is left
+    monkeypatch.setattr(wp, "monitors", lambda: SMALL_TWO[:1])
+    one, = wp.run(count=4, apply=True, outdir=bg, log=lambda m: None, workers=2)
+    assert not list(bg.glob("current-*")) and (bg / "current").resolve() == one.resolve()

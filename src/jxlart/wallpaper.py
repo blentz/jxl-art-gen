@@ -2,27 +2,36 @@
 background, in GNOME and in niri.
 
 1. Ask the compositor (Mutter, or niri in a niri session) for the active
-   monitors and size the wallpaper to the largest one (physical pixels), or
-   to the whole layout with ``span``.
+   monitors. With several, each one gets its own image at its own size
+   (physical pixels); ``span`` makes one image across the whole layout
+   instead, and ``size`` one image of that size.
 2. Generate at the *art resolution* (screen / pixel): the generators and
    scorer are tuned at ~1280 wide. On a 2560x1600 laptop panel, 1-pixel
    formula features would otherwise read as grain. The art is also kept to
    at most 1024 on each side (render.MAX_FRAME): a tree's x and y restart
    in every 1024-pixel group, so wider art would repeat its left edge
    instead of being drawn across the whole width.
-3. Sample candidates, score them in parallel, pick among the best.
+3. Sample candidates, score them in parallel, pick among the best (per
+   monitor).
 4. Write <name>.txt (tree), <name>.jxl (the art) and the wallpaper: the art
    upscaled with nearest neighbour to exactly the screen size, so it stays
    crisp, saved as lossless JPEG XL (<name>.wallpaper.jxl), which GNOME
-   reads natively through glycin. ``fmt="png"`` writes a PNG instead.
+   reads natively through glycin. ``fmt="png"`` writes a PNG instead. Per
+   monitor, <name> is <run>.<connector>, e.g. jxlart-20261217-201043.eDP-1.
 5. Once every file is completely written (the wallpaper is renamed into place),
    set gsettings picture-uri, picture-uri-dark, picture-options. The first
-   run saves the previous values so ``restore`` can put them back.
-6. Point the ``current`` symlink in the output directory at it. niri has no
+   run saves the previous values so ``restore`` can put them back. GNOME
+   shows one picture on every monitor, so in a GNOME session with several
+   monitors the per-monitor images are also laid out into one
+   <run>.spanned.<ext> at the layout's positions, set as "spanned".
+6. Point the ``current`` symlink in the output directory at the wallpaper
+   (the largest monitor's), and ``current-<connector>`` at each monitor's
+   own; links for monitors not in this run are removed. niri has no
    background of its own: swaybg (``jxlart-swaybg.service``, started with
-   ``niri.service``) shows ``current``, and in a niri session it is
-   restarted to pick up the new file. Runs in GNOME update the link too, so
-   niri starts with the newest wallpaper.
+   ``niri.service``) shows ``current`` on every output and
+   ``current-<connector>`` on that output, and in a niri session it is
+   restarted to pick up the new files. Runs in GNOME update the links too,
+   so niri starts with the newest wallpapers.
 
 State lives in $XDG_STATE_HOME/jxlart/wallpaper.json, images in
 $XDG_DATA_HOME/backgrounds/jxlart/ (old ones are pruned).
@@ -40,7 +49,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .display import auto_pixel, min_pixel, monitors, session, target_size
+from .display import (Monitor, auto_pixel, layout, min_pixel, monitors, primary, session,
+                      target_size)
 from .motifs import GrammarParams
 from .render import MAX_FRAME, find_tool, tree_to_jxl
 from .score import decode
@@ -100,16 +110,27 @@ def set_background(path: Path, options: str = "zoom") -> None:
 
 # ---- niri (swaybg) ----------------------------------------------------------
 
-def link_current(path: Path, outdir: Path) -> Path:
-    """Atomically point <outdir>/current at ``path`` (relative when it lives
+def link_current(path: Path, outdir: Path, name: str = "current") -> Path:
+    """Atomically point <outdir>/<name> at ``path`` (relative when it lives
     in ``outdir``), so swaybg never sees a missing or half-made link."""
-    link = outdir / "current"
+    link = outdir / name
     target = path.name if path.parent.resolve() == outdir.resolve() else str(path.resolve())
-    tmp = outdir / ".current.tmp"
+    tmp = outdir / f".{name}.tmp"
     tmp.unlink(missing_ok=True)
     tmp.symlink_to(target)
     tmp.replace(link)
     return link
+
+
+def link_outputs(per_output: dict[str, Path], outdir: Path) -> None:
+    """``current-<connector>`` for each monitor's own wallpaper, and no
+    others: a link left from a monitor that isn't in this run is removed,
+    so a single-picture run leaves only ``current``."""
+    for conn, path in per_output.items():
+        link_current(path, outdir, f"current-{conn}")
+    for link in outdir.glob("current-*"):
+        if link.name.removeprefix("current-") not in per_output:
+            link.unlink()
 
 
 def restart_swaybg(log=print) -> None:
@@ -129,6 +150,7 @@ class Plan:
     height: int
     pixel: int          # art pixel size
     span: bool
+    connector: str | None = None    # the monitor this image is for, when one per monitor
 
     @property
     def art(self) -> tuple[int, int]:
@@ -137,7 +159,7 @@ class Plan:
 
 
 def plan(size: tuple[int, int] | None = None, pixel: int | None = None, span: bool = False,
-         log=print) -> Plan:
+         log=print, connector: str | None = None) -> Plan:
     """Screen size and art-pixel size. An explicit ``pixel`` too small for the
     art to fit in one 1024 frame is raised (min_pixel): past 1024 the tree
     would repeat itself across the screen instead of filling it."""
@@ -148,7 +170,24 @@ def plan(size: tuple[int, int] | None = None, pixel: int | None = None, span: bo
         log(f"pixel size {pixel} would make the art wider or taller than {MAX_FRAME}, "
             f"which repeats instead of filling the screen; using {min_pixel(w, h)}")
         pixel = min_pixel(w, h)
-    return Plan(w, h, pixel or auto_pixel(w, h), span)
+    return Plan(w, h, pixel or auto_pixel(w, h), span, connector)
+
+
+def plans(size: tuple[int, int] | None = None, pixel: int | None = None, span: bool = False,
+          log=print, mons: list[Monitor] | None = None) -> list[Plan]:
+    """One plan per active monitor, each at that monitor's own size, so
+    every display gets art made for it rather than a crop of another's. A
+    single plan instead with ``size`` (that size), ``span`` (the whole
+    layout) or one monitor. The largest monitor's plan comes first."""
+    if size is not None:
+        return [plan(size, pixel, span, log)]
+    mons = monitors() if mons is None else mons
+    if span or len(mons) <= 1:
+        return [plan(target_size(mons, span), pixel, span, log,
+                     None if span else mons[0].connector)]
+    first = primary(mons)
+    ordered = [first] + [m for m in mons if m is not first]
+    return [plan((m.width, m.height), pixel, False, log, m.connector) for m in ordered]
 
 
 def choose(pl: Plan, count: int, seed: int | None, families: tuple[str, ...] | None,
@@ -180,36 +219,60 @@ def upscale_nearest(a: np.ndarray, pixel: int, width: int, height: int) -> np.nd
     return big[:height, :width]
 
 
-def write(img: Image, pl: Plan, outdir: Path, stem: str, fmt: str = "jxl") -> dict[str, Path]:
+def write(img: Image, pl: Plan, outdir: Path, stem: str, fmt: str = "jxl",
+          pixels: dict | None = None) -> dict[str, Path]:
     """<stem>.txt (tree) and <stem>.jxl (the art at art resolution), plus the
     wallpaper itself at exactly the screen size, nearest-upscaled so it stays
     crisp: <stem>.wallpaper.jxl, lossless (GNOME reads JPEG XL natively), or
     <stem>.png. It is written under a temporary name and renamed into place,
     so GNOME is never pointed at a half-written file."""
-    import tempfile
     outdir.mkdir(parents=True, exist_ok=True)
     paths = {"txt": outdir / f"{stem}.txt", "jxl": outdir / f"{stem}.jxl"}
     paths["txt"].write_text(img.to_text())
     tree_to_jxl(img.to_text(), paths["jxl"])
     big = upscale_nearest(decode(paths["jxl"]).astype(np.uint8), pl.pixel, pl.width, pl.height)
+    paths["screen"] = save_image(big, outdir, f"{stem}.wallpaper" if fmt == "jxl" else stem, fmt)
+    if pixels is not None:
+        pixels["screen"] = big
+    return paths
+
+
+def save_image(a: np.ndarray, outdir: Path, stem: str, fmt: str = "jxl") -> Path:
+    """<stem>.jxl (lossless) or <stem>.png, written under a temporary name
+    and renamed into place."""
+    import tempfile
+    if fmt not in ("jxl", "png"):
+        raise ValueError(f"unknown format {fmt!r}")
+    out = outdir / f"{stem}.{fmt}"
+    tmp = outdir / f".{stem}.part.{fmt}"
     if fmt == "jxl":
-        paths["screen"] = outdir / f"{stem}.wallpaper.jxl"
-        tmp = outdir / f".{stem}.part.jxl"
         with tempfile.TemporaryDirectory() as td:
             ppm = Path(td) / "w.ppm"
-            h, w, _ = big.shape
-            ppm.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + big.tobytes())
+            h, w, _ = a.shape
+            ppm.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + a.tobytes())
             subprocess.run([find_tool("cjxl"), "-d", "0", "-e", "7", "--quiet", str(ppm), str(tmp)],
                            check=True, capture_output=True)
-    elif fmt == "png":
-        from PIL import Image as PILImage
-        paths["screen"] = outdir / f"{stem}.png"
-        tmp = outdir / f".{stem}.part.png"
-        PILImage.fromarray(big).save(tmp, format="PNG", optimize=True)
     else:
-        raise ValueError(f"unknown format {fmt!r}")
-    tmp.replace(paths["screen"])
-    return paths
+        from PIL import Image as PILImage
+        PILImage.fromarray(a).save(tmp, format="PNG", optimize=True)
+    tmp.replace(out)
+    return out
+
+
+def compose_spanned(screens: dict[str, np.ndarray], mons: list[Monitor]) -> np.ndarray:
+    """One picture for GNOME's "spanned" mode, which can show only one: each
+    monitor's own wallpaper (screen-sized pixels) resized with nearest
+    neighbour into its rectangle of the layout (display.layout). Gaps
+    between monitors stay black."""
+    from PIL import Image as PILImage
+    (cw, ch), rects = layout(mons)
+    canvas = np.zeros((ch, cw, 3), np.uint8)
+    for m, x, y, w, h in rects:
+        a = screens[m.connector]
+        if a.shape[:2] != (h, w):
+            a = np.asarray(PILImage.fromarray(a).resize((w, h), PILImage.NEAREST))
+        canvas[y:y + h, x:x + w] = a
+    return canvas
 
 
 def prune(outdir: Path, keep: int, protect: set[Path]) -> int:
@@ -226,10 +289,12 @@ def prune(outdir: Path, keep: int, protect: set[Path]) -> int:
 
 def run(size=None, pixel=None, span=False, count=96, seed=None, families=None, fmt="jxl",
         apply=True, keep=24, outdir: Path | None = None, log=print,
-        workers: int | None = None) -> Path:
-    """Generate one wallpaper and, once it is completely written, set it.
-    Always generates; there is no age check. Runs are serialized by a lock
-    file, so a timer run and a manual run can't interleave."""
+        workers: int | None = None) -> list[Path]:
+    """Generate a wallpaper per monitor (or one, see plans) and, once every
+    file is completely written, set them. Returns the screen-sized files,
+    the largest monitor's first. Always generates; there is no age check.
+    Runs are serialized by a lock file, so a timer run and a manual run
+    can't interleave."""
     import fcntl
     lock = state_path().with_suffix(".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
@@ -240,35 +305,64 @@ def run(size=None, pixel=None, span=False, count=96, seed=None, families=None, f
 
 
 def _run_locked(size, pixel, span, count, seed, families, fmt, apply, keep, outdir,
-                log, workers) -> Path:
-    pl = plan(size, pixel, span, log)
-    log(f"screen {pl.width}x{pl.height}{' (spanned)' if span else ''}, art "
-        f"{pl.art[0]}x{pl.art[1]} at pixel size {pl.pixel}")
-    pick = choose(pl, count, seed, families, log=log, workers=workers)
+                log, workers) -> list[Path]:
+    mons = None if size is not None else monitors()
+    pls = plans(size, pixel, span, log, mons)
     outdir = outdir or data_dir()
     stem = base = time.strftime("jxlart-%Y%m%d-%H%M%S")
     n = 1
     while list(outdir.glob(stem + ".*")):      # two runs in the same second
         n += 1
         stem = f"{base}-{n}"
-    paths = write(pick.image, pl, outdir, stem, fmt)
+    per_monitor = len(pls) > 1
+    made = []                                  # (plan, pick, paths, screen pixels)
+    for i, pl in enumerate(pls):
+        log(f"{pl.connector + ': ' if per_monitor else ''}screen {pl.width}x{pl.height}"
+            f"{' (spanned)' if span else ''}, art {pl.art[0]}x{pl.art[1]} at pixel size {pl.pixel}")
+        # with a seed, give each monitor its own run of seeds
+        pick = choose(pl, count, None if seed is None else seed + i * count, families,
+                      log=log, workers=workers)
+        px = {}
+        paths = write(pick.image, pl, outdir, f"{stem}.{pl.connector}" if per_monitor else stem,
+                      fmt, px if per_monitor else None)
+        made.append((pl, pick, paths, px.get("screen")))
+    screens = [paths["screen"] for _, _, paths, _ in made]
+    shown, options = screens[0], "spanned" if span else "zoom"
+    in_niri = session() == "niri"
+    if per_monitor and not in_niri:            # GNOME shows one picture: lay them out
+        canvas = compose_spanned({pl.connector: a for pl, _, _, a in made}, mons)
+        shown = save_image(canvas, outdir, f"{stem}.spanned", fmt)
+        options = "spanned"
+        log(f"GNOME: laid the {len(made)} monitors' images out as one "
+            f"{canvas.shape[1]}x{canvas.shape[0]} spanned picture")
     state = load_state()
     if apply:                                  # only now, with every file complete
         if "previous" not in state:          # remember what to restore, once
             state["previous"] = {k: gsettings_get(k) for k in KEYS}
-        set_background(paths["screen"], "spanned" if span else "zoom")
-        link_current(paths["screen"], outdir)
-        if session() == "niri":
+        set_background(shown, options)
+        link_current(screens[0], outdir)
+        link_outputs({pl.connector: paths["screen"] for pl, _, paths, _ in made}
+                     if per_monitor else {}, outdir)
+        if in_niri:
             if span:
                 log("niri: swaybg fills each output; --span is not supported there")
             restart_swaybg(log)
-    state["current"] = {"file": str(paths["screen"]), "txt": str(paths["txt"]), "width": pl.width,
-                        "height": pl.height, "span": span, "pixel": pl.pixel, "time": time.time(),
-                        "score": pick.score, "comment": pick.image.comment, "applied": apply}
+    pl, pick, paths, _ = made[0]
+    state["current"] = {
+        "file": str(shown), "txt": str(paths["txt"]), "width": pl.width, "height": pl.height,
+        "span": span, "pixel": pl.pixel, "time": time.time(), "score": pick.score,
+        "comment": pick.image.comment, "applied": apply,
+        "outputs": [{"connector": pl.connector, "file": str(paths["screen"]),
+                     "txt": str(paths["txt"]), "width": pl.width, "height": pl.height,
+                     "pixel": pl.pixel, "score": pick.score, "comment": pick.image.comment}
+                    for pl, pick, paths, _ in made]}
     save_state(state)
-    n = prune(outdir, keep, {paths["screen"].resolve()})
-    log(f"wrote {paths['screen']}" + (f" (pruned {n} old files)" if n else ""))
-    return paths["screen"]
+    n = prune(outdir, keep, {p.resolve() for p in screens + [shown]})
+    for p in screens + ([shown] if shown not in screens else []):
+        log(f"wrote {p}")
+    if n:
+        log(f"pruned {n} old files")
+    return screens
 
 
 def restore(log=print) -> bool:
@@ -286,6 +380,7 @@ def restore(log=print) -> bool:
         out = data_dir()
         out.mkdir(parents=True, exist_ok=True)
         link_current(Path(unquote(urlparse(uri).path)), out)
+        link_outputs({}, out)
         if session() == "niri":
             restart_swaybg(log)
     state.pop("current", None)
@@ -315,7 +410,8 @@ Requisite=graphical-session.target
 ConditionPathExists={link}
 
 [Service]
-ExecStart=/usr/bin/swaybg -m fill -i {link}
+# every output shows current, and an output with its own current-<connector> shows that
+ExecStart=/bin/sh -c 'cd "{dir}" || exit 1; set -- -m fill -i current; for l in current-*; do [ -e "$$l" ] && set -- "$$@" -o "$${{l#current-}}" -m fill -i "$$l"; done; exec /usr/bin/swaybg "$$@"'
 Restart=on-failure
 """
 
@@ -345,7 +441,7 @@ def install_timer(project: Path, every: str = "10min",
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / "jxlart-wallpaper.service").write_text(SERVICE.format(exec=shlex.join(args)))
     (unit_dir / "jxlart-wallpaper.timer").write_text(TIMER.format(every=every))
-    (unit_dir / SWAYBG_UNIT).write_text(SWAYBG.format(link=data_dir() / "current"))
+    (unit_dir / SWAYBG_UNIT).write_text(SWAYBG.format(link=data_dir() / "current", dir=data_dir()))
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     # swaybg runs with the niri session only (GNOME draws its own background)
     if subprocess.run(["systemctl", "--user", "cat", "niri.service"],

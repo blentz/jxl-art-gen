@@ -108,14 +108,26 @@ def target_size(mons: list[Monitor], span: bool = False) -> tuple[int, int]:
     if not mons:
         raise RuntimeError("no active monitors reported")
     if not span or len(mons) == 1:
-        m = max(mons, key=lambda m: (m.width * m.height, m.primary))
+        m = primary(mons)
         return m.width, m.height
+    return layout(mons)[0]
+
+
+def primary(mons: list[Monitor]) -> Monitor:
+    """The monitor a single picture is sized for: the largest, primary first on ties."""
+    return max(mons, key=lambda m: (m.width * m.height, m.primary))
+
+
+def layout(mons: list[Monitor]) -> tuple[tuple[int, int], list[tuple[Monitor, int, int, int, int]]]:
+    """The spanned canvas: logical positions at the largest scale, as GNOME's
+    "spanned" maps one picture across the layout. Returns the canvas size and
+    each monitor's rectangle (x, y, w, h) in it."""
     s = max(m.scale for m in mons)
-    x1 = max(m.x + m.width / m.scale for m in mons)
-    y1 = max(m.y + m.height / m.scale for m in mons)
     x0 = min(m.x for m in mons)
     y0 = min(m.y for m in mons)
-    return round((x1 - x0) * s), round((y1 - y0) * s)
+    rects = [(m, round((m.x - x0) * s), round((m.y - y0) * s),
+              round(m.width / m.scale * s), round(m.height / m.scale * s)) for m in mons]
+    return (max(x + w for _, x, _, w, _ in rects), max(y + h for _, _, y, _, h in rects)), rects
 
 
 def min_pixel(width: int, height: int, frame: int = MAX_FRAME) -> int:
